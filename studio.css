@@ -346,8 +346,10 @@ button[aria-busy="true"] { cursor:progress; }
 .project-delete-submit:disabled { opacity:.55; cursor:not-allowed; }
 #delete-project-warning { margin:0; }
 
-#owner-console-link,#community-feed-link{display:block;margin:.65rem 1rem;padding:.45rem .65rem;border:1px solid #75529d;border-radius:.5rem;color:#f0dafa;text-decoration:none}
-#owner-console-link:hover,#community-feed-link:hover{background:#38204f}
+.sidebar-links{display:grid;gap:3px;margin:8px 3px 12px}
+.sidebar-links a{display:flex;align-items:center;gap:10px;min-height:38px;padding:6px 10px;border:1px solid transparent;border-radius:8px;color:#e5d8f9;text-decoration:none}
+.sidebar-links a:hover,.sidebar-links a:focus-visible{background:#302043;border-color:#654b7f;color:#fff}
+.sidebar-links svg{display:block;width:18px;height:18px}
 #owner-console-link[hidden],#community-feed-link[hidden]{display:none}
 
 .navgroup-title{display:flex;align-items:center;justify-content:space-between}

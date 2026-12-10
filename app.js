@@ -1,4 +1,7 @@
 const icons = {
+ discussion:'<path d="M20 11a7 7 0 0 1-7 7H5l2-3a7 7 0 1 1 13-4ZM10 10h6m-6 3h4"/>',
+ shield:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Zm-3-11 2 2 4-4"/>',
+
  back:'<path d="m12 19-7-7 7-7M5 12h14"/>',
  layers:'<path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/>',
  home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',

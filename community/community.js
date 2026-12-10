@@ -47,7 +47,14 @@ async function write(action,input={}) {
 function postUrl(id) { return '#post-'+id; }
 function meta(item) {
  const row=node('div',undefined,'meta');
- row.append(node('strong',item.author),node('time',time.format(new Date(item.created_at))));
+ const initials=item.author.trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]?.toUpperCase()).join('');
+ const avatar=node('span',initials||'ID','avatar');
+ avatar.setAttribute('aria-hidden','true');
+ const identity=node('div',undefined,'identity');
+ const date=node('time',time.format(new Date(item.created_at)));
+ date.dateTime=item.created_at;
+ identity.append(node('strong',item.author),date);
+ row.append(avatar,identity);
  return row;
 }
 function tag(text,variant='tag') { return node('span',text,variant); }
@@ -55,10 +62,15 @@ function formFields(form){ return Object.fromEntries(new FormData(form)); }
 function card(post) {
  const article=node('article',undefined,'entry');
  const heading=meta(post);
- heading.append(tag(post.topic),tag({challenge:'Challenge',question:'Question',post:'Post'}[post.kind]));
- if(post.accepted) heading.append(tag('Answered','badge'));
- if(post.unread) heading.append(tag('New replies','badge'));
- article.append(heading,node('p',post.body,'body'),link(post.replies?post.replies+' '+(post.replies===1?'reply':'replies'):'Open conversation',postUrl(post.id)));
+ const labels=node('div',undefined,'card-labels');
+ labels.append(tag({challenge:'Challenge',question:'Question',post:'Update'}[post.kind]),tag(post.topic));
+ if(post.accepted) labels.append(tag('Answered','badge'));
+ if(post.unread) labels.append(tag('New replies','badge'));
+ heading.append(labels);
+ const footer=node('footer',undefined,'card-footer');
+ const replyCount=post.replies+' '+(post.replies===1?'reply':'replies');
+ footer.append(node('span',replyCount),link('Open discussion →',postUrl(post.id)));
+ article.append(heading,node('p',post.body,'body card-body'),footer);
  return article;
 }
 async function showFeed(append=false) {
@@ -73,8 +85,12 @@ async function showFeed(append=false) {
  if(!append&&!data.posts.length) posts.append(node('p','No conversations match these filters.','panel'));
  feedOffset+=data.posts.length;
  q('#more').hidden=data.posts.length<20;
- const label=q('#filters select[name=feed]').options[2];
- label.textContent=data.unread?'Following ('+data.unread+' new)':'Following';
+ const count=q('#following-count');
+ count.hidden=!data.unread;
+ count.textContent=data.unread;
+ for(const tab of q('#feed-tabs').querySelectorAll('button')) {
+  tab.setAttribute('aria-pressed',String(tab.dataset.feed===filters.feed));
+ }
  const nickname=q('#profile input');
  if(!nickname.dataset.changed) nickname.value=data.nickname;
  q('#moderation-entry').hidden=!data.moderator;
@@ -269,6 +285,21 @@ async function screenshotData(file) {
 }
 q('#compose select[name=topic]').append(...topics.map(topic=>new Option(topic,topic)));
 q('#filters select[name=topic]').append(new Option('All topics',''),...topics.map(topic=>new Option(topic,topic)));
+const composeToggle=q('#compose-toggle');
+const composePanel=q('#compose-panel');
+function showComposer(open) {
+ composePanel.hidden=!open;
+ composeToggle.setAttribute('aria-expanded',String(open));
+ if(open) q('#compose textarea').focus();
+}
+composeToggle.onclick=()=>showComposer(composePanel.hidden);
+q('#feed-tabs').onclick=event=>{
+ const tab=event.target.closest('button[data-feed]');
+ if(!tab) return;
+ q('#filters input[name=feed]').value=tab.dataset.feed;
+ filters=formFields(q('#filters'));
+ busy(tab,()=>showFeed());
+};
 q('#compose').onsubmit=event=>{
  event.preventDefault();
  const form=event.target;
@@ -277,6 +308,7 @@ q('#compose').onsubmit=event=>{
   fields.screenshot=await screenshotData(fields.screenshot);
   const saved=await write('post',fields);
   form.reset();
+  showComposer(false);
   location.hash=postUrl(saved.id);
  });
 };

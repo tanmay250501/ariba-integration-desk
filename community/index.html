@@ -10,19 +10,22 @@
 <script type="module" src="/community/community.js"></script>
 </head>
 <body>
-<header class="top"><a href="/">← Workspace</a><a href="/community/" class="brand">Integration Desk <span>Community</span></a></header>
+<header class="top">
+  <a href="/" class="brand"><img src="/favicon.png" alt="" width="32" height="32"> Integration Desk</a>
+  <a class="workspace-link" href="/">← Workspace</a>
+</header>
 <main>
 <section class="hero">
 <h1>Community Feed</h1>
-<p>Ask SAP Ariba questions, share fixes, and learn from other members.</p>
+<p>Ask questions and share fixes with the SAP Ariba community.</p>
 </section>
 <p id="notice" role="status">Checking your session…</p>
 <div id="signed-out" class="panel" hidden><h2>Join the conversation</h2><p>Sign in to read and post in the Community Feed.</p><a class="button" href="/">Go to workspace sign-in</a></div>
 <div id="member" hidden>
 <div id="feed-layout" class="layout">
 <div class="stream">
-<section class="panel compose">
-<h2>Start a conversation</h2>
+<div class="stream-heading"><h2 id="feed-title">Discussions</h2><button type="button" class="accent" id="compose-toggle" aria-expanded="false" aria-controls="compose-panel">＋ New discussion</button></div>
+<section id="compose-panel" class="panel compose" hidden aria-label="New discussion">
 <form id="compose">
 <div class="form-row">
 <label>Post type<select name="kind"><option value="question">Question</option><option value="post">Short post</option></select></label>
@@ -37,12 +40,16 @@
 </form>
 </section>
 <section aria-labelledby="feed-title">
-<h2 id="feed-title">Latest conversations</h2>
-<form id="filters" class="panel filter">
-<label>Feed<select name="feed"><option value="all">All posts</option><option value="unanswered">Unanswered questions</option><option value="following">Following</option></select></label>
+<nav id="feed-tabs" class="feed-tabs" aria-label="Discussion views">
+  <button type="button" data-feed="all" aria-pressed="true">All activity</button>
+  <button type="button" data-feed="unanswered" aria-pressed="false">Unanswered</button>
+  <button type="button" data-feed="following" aria-pressed="false">Following <span id="following-count" class="tag" hidden></span></button>
+</nav>
+<form id="filters" class="filter">
+<input type="hidden" name="feed" value="all">
+<label class="feed-search">Search<input name="search" type="search" maxlength="120" placeholder="Search discussions"></label>
 <label>Topic<select name="topic"></select></label>
-<label>Search<input name="search" type="search" maxlength="120" placeholder="Search posts"></label>
-<button type="submit">Apply</button>
+<button type="submit">Filter</button>
 </form>
 <div id="posts"></div>
 <button id="more" type="button" hidden>Load more</button>
@@ -55,14 +62,14 @@
 <a class="button" id="challenge-link">Open challenge</a>
 </section>
 <section class="panel">
-<h2>Your community profile</h2>
+<h2>Your profile</h2>
 <form id="profile">
 <label>Display name<input name="nickname" required minlength="2" maxlength="40"></label>
 <button type="submit">Save name</button>
 </form>
 <p class="hint">Use a nickname you’re comfortable sharing with signed-in members.</p>
 </section>
-<section class="panel"><h2>Contributor badges</h2><p><strong>First Accepted Fix</strong> for your first accepted answer.</p><p><strong>CIG Troubleshooter</strong> for three accepted CIG answers.</p></section>
+<section class="panel badges"><h2>Contributor badges</h2><dl><dt>First Accepted Fix</dt><dd>One accepted answer</dd><dt>CIG Troubleshooter</dt><dd>Three accepted CIG answers</dd></dl></section>
 <section id="moderation-entry" class="panel" hidden><h2>Moderation</h2><p>Verify your authenticator in <a href="/admin/" target="_blank" rel="noopener">Owner console</a>, then review reported content here.</p><button id="reports-button" type="button">Review reports</button></section>
 </aside>
 </div>

@@ -1,0 +1,120 @@
+const evidenceTypes = new Set(['image/png','image/jpeg','image/webp','image/gif','image/avif','image/bmp']);
+let evidenceDatabase;
+let evidenceScope;
+let galleryUrls = [];
+function evidenceButton(type,id,title) {
+ return '<button class="secondary child-button" data-evidence-type="'+type+'" data-evidence-id="'+escape(id)+'" data-evidence-title="'+escape(title)+'" aria-label="Images for '+escape(title)+'">Images</button>';
+}
+function openEvidenceDatabase() {
+ if(!evidenceDatabase) {
+  evidenceDatabase=new Promise((resolve,reject)=>{
+   const request=indexedDB.open('ariba-desk-evidence',1);
+   request.onupgradeneeded=()=>{
+    const store=request.result.createObjectStore('images',{keyPath:'id'});
+    store.createIndex('scope','scope');
+   };
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=()=>reject(request.error);
+  }).catch(error=>{
+   evidenceDatabase=undefined;
+   throw error;
+  });
+ }
+ return evidenceDatabase;
+}
+async function evidenceTransaction(mode,operation) {
+ const db=await openEvidenceDatabase();
+ return new Promise((resolve,reject)=>{
+  const transaction=db.transaction('images',mode);
+  const request=operation(transaction.objectStore('images'));
+  transaction.oncomplete=()=>resolve(request?.result);
+  transaction.onabort=()=>reject(transaction.error);
+ });
+}
+function clearGallery() {
+ galleryUrls.forEach(url=>URL.revokeObjectURL(url));
+ galleryUrls=[];
+ document.querySelector('#image-gallery').replaceChildren();
+}
+function imageStatus(message) {
+ document.querySelector('#image-status').textContent=message;
+}
+async function renderEvidence(scope) {
+ const images=await evidenceTransaction('readonly',store=>store.index('scope').getAll(scope));
+ if(evidenceScope!==scope) return;
+ clearGallery();
+ const gallery=document.querySelector('#image-gallery');
+ if(!images.length) {
+  gallery.textContent='No images attached yet.';
+  return;
+ }
+ images.sort((a,b)=>a.added-b.added).forEach(image=>{
+  const url=URL.createObjectURL(image.file);
+  galleryUrls.push(url);
+  const card=document.createElement('figure');
+  card.innerHTML='<a href="'+url+'" target="_blank" rel="noopener noreferrer"><img src="'+url+'" alt="'+escape(image.name)+'"></a>'+
+   '<figcaption><span>'+escape(image.name)+'</span><button class="textbtn danger" type="button" data-remove-image="'+escape(image.id)+'" aria-label="Remove '+escape(image.name)+'">Remove</button></figcaption>';
+  gallery.append(card);
+ });
+}
+async function addEvidence(files) {
+ const scope=evidenceScope;
+ if(!scope||!files.length) return;
+ const valid=files.filter(file=>evidenceTypes.has(file.type)&&file.size<=15*1024*1024);
+ if(!valid.length) {
+  imageStatus('Choose a supported image file, up to 15 MB per image.');
+  return;
+ }
+ try {
+  await evidenceTransaction('readwrite',store=>{
+   valid.forEach(file=>store.add({id:crypto.randomUUID(),scope,file,name:file.name||'Pasted screenshot',added:Date.now()}));
+  });
+  if(evidenceScope!==scope) return;
+  await renderEvidence(scope);
+  imageStatus(valid.length===files.length?'Images saved.':'Supported images saved. Unsupported files or images over 15 MB were skipped.');
+ } catch {
+  if(evidenceScope===scope) imageStatus('Images could not be saved. Check available browser storage.');
+ }
+}
+function initEvidenceEvents() {
+ const editor=document.querySelector('#evidence-editor');
+ const fileInput=document.querySelector('#image-files');
+ document.addEventListener('click',async event=>{
+  const button=event.target.closest('button');
+  if(!button) return;
+  if(button.dataset.evidenceType) {
+   const scope=JSON.stringify([activeProject.id,button.dataset.evidenceType,button.dataset.evidenceId]);
+   evidenceScope=scope;
+   document.querySelector('#evidence-record').textContent=button.dataset.evidenceTitle;
+   imageStatus('');
+   editor.showModal();
+   document.querySelector('#paste-zone').focus();
+   try { await renderEvidence(scope); }
+   catch { if(evidenceScope===scope) imageStatus('Saved images could not be loaded.'); }
+  }
+  if(button.id==='close-evidence') editor.close();
+  if(button.dataset.removeImage&&confirm('Remove this image attachment?')) {
+   const scope=evidenceScope;
+   try {
+    await evidenceTransaction('readwrite',store=>store.delete(button.dataset.removeImage));
+    await renderEvidence(scope);
+    if(evidenceScope===scope) imageStatus('Image removed.');
+   } catch { if(evidenceScope===scope) imageStatus('The image could not be removed.'); }
+  }
+ });
+ document.addEventListener('paste',event=>{
+  if(!editor.open) return;
+  const files=Array.from(event.clipboardData?.items??[]).filter(item=>item.kind==='file'&&item.type.startsWith('image/')).map(item=>item.getAsFile()).filter(Boolean);
+  if(!files.length) return;
+  event.preventDefault();
+  addEvidence(files);
+ });
+ fileInput.addEventListener('change',()=>{
+  addEvidence(Array.from(fileInput.files));
+  fileInput.value='';
+ });
+ editor.addEventListener('close',()=>{
+  evidenceScope=undefined;
+  clearGallery();
+ });
+}

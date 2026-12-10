@@ -70,8 +70,9 @@ async function start() {
     const access=await client.rpc('ariba_workspace_seen');
     if(access.error) throw access.error;
     if(!access.data) throw Error('This account cannot access the workspace.');
-    document.querySelector('#owner-console-link').hidden=
-      user.email?.toLowerCase()!=='tanmaysawwalakhe2@gmail.com'||!user.email_confirmed_at;
+    client.rpc('ariba_is_owner').then(({data})=>{
+      document.querySelector('#owner-console-link').hidden=data!==true;
+    }).catch(()=>{});
     const storage=await accountStorage(client,user.id);
     identity.textContent=user.email||'Signed in';
     exit.textContent='Sign out';

@@ -34,6 +34,9 @@
         <form id="search"><label>Search by email<input type="search" name="email" maxlength="160"></label><button>Search</button></form>
         <div class="table-wrap"><table><thead><tr><th>Account</th><th>Status</th><th>Created</th><th>Last sign-in</th><th>Last active</th><th>Database</th><th>Attachments</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
         <div class="actions" id="paging"></div>
+        <h3>Storage by account</h3>
+        <p>Largest accounts on this page. Purple shows workspace records and teal shows attachments.</p>
+        <div id="storage-chart" class="storage-chart"></div>
       </section>
       <section id="detail" class="panel" hidden tabindex="-1">
         <h2 id="detail-title">Account details</h2>

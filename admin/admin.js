@@ -47,7 +47,7 @@ function lockConsole(message) {
   verify.hidden=false;
   closeAccount();
   if(confirmation.open) confirmation.close();
-  for(const selector of ['#metrics','#chart','#users','#paging','#audit']) q(selector).replaceChildren();
+  for(const selector of ['#metrics','#chart','#storage-chart','#users','#paging','#audit']) q(selector).replaceChildren();
   status.textContent=message;
 }
 async function api(action,params={}) {
@@ -89,6 +89,29 @@ function pager(host,previous,next) {
   if(previous) host.append(button('Previous',previous));
   if(next) host.append(button('Next',next));
 }
+function storageChart(users) {
+  const host=q('#storage-chart');
+  const total=user=>Number(user.database_bytes)+Number(user.attachment_bytes);
+  const largest=[...users].filter(user=>total(user)>0).sort((a,b)=>total(b)-total(a)).slice(0,8);
+  if(!largest.length) {
+    host.replaceChildren(el('p','No workspace storage recorded for these accounts.'));
+    return;
+  }
+  const maximum=total(largest[0]);
+  host.replaceChildren(...largest.map(user=>{
+    const row=el('div'), bar=el('span');
+    bar.className='storage-meter';
+    bar.setAttribute('aria-hidden','true');
+    for(const [key,className] of [['database_bytes','database'],['attachment_bytes','attachment']]) {
+      const part=el('i');
+      part.className=className;
+      part.style.width=(100*Number(user[key])/maximum)+'%';
+      bar.append(part);
+    }
+    row.append(el('span',user.email||user.id),bar,el('strong',size(total(user))));
+    return row;
+  }));
+}
 async function loadOverview() {
   const data=await api('overview',{search,offset});
   if(!current) return;
@@ -123,6 +146,7 @@ async function loadOverview() {
     q('#users').append(row);
   }
   pager(q('#paging'),offset>0&&(()=>{offset-=25;return loadOverview();}),offset+25<data.matching&&(()=>{offset+=25;return loadOverview();}));
+  storageChart(data.users);
   list(q('#audit'),data.audit.map(entry=>dayTime(entry.at)+' · '+entry.action.replaceAll('_',' ')+(entry.subject?' · '+entry.subject:'')),'No admin actions yet.');
 }
 async function openAccount(user) {
@@ -263,8 +287,8 @@ q('#mfa').onsubmit=event=>{
   });
 };
 async function start() {
-  const {user}=unwrap(await client.auth.getUser());
-  if(user?.email?.toLowerCase()!=='tanmaysawwalakhe2@gmail.com'||!user.email_confirmed_at) throw Error('Sign in to the workspace with the owner account to open this console.');
+  const {session}=unwrap(await client.auth.getSession());
+  if(!session || !unwrap(await client.rpc('ariba_is_owner'))) throw Error('Sign in to the workspace with the owner account to open this console.');
   const factors=unwrap(await client.auth.mfa.listFactors());
   factorId=factors.totp.find(factor=>factor.status==='verified')?.id;
   verify.hidden=false;

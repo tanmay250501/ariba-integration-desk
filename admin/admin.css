@@ -37,3 +37,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30rem;overflow:auto;b
 dialog{width:min(92vw,32rem);color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:1rem;padding:1.5rem}
 dialog::backdrop{background:#09060ecf}
 code{overflow-wrap:anywhere;color:var(--accent)}
+#paging{margin-bottom:1.1rem}
+.storage-chart{display:grid;gap:.5rem}
+.storage-chart>div{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(4rem,2fr) auto;gap:.65rem;align-items:center}
+.storage-chart>div>span:first-child{overflow-wrap:anywhere}
+.storage-meter{display:flex;height:.7rem;background:#35254b;border-radius:.35rem;overflow:hidden}
+.storage-meter i.database{background:#bf8af8}
+.storage-meter i.attachment{background:#4cceb4}

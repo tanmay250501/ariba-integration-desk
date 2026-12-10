@@ -78,7 +78,10 @@ async function saveRecords(updated) {
 const done = record => ['Resolved','Validated','Approved'].includes(record.status);
 const openIssues = record => record.kind === 'Issue' && !done(record);
 const pendingChecks = record => record.kind === 'Validation' && !done(record);
-const currentView = () => [...views,'Open Issues','Pending Checks',...pointViews.keys()].find(view=>'#'+encodeURIComponent(slug(view)) === location.hash) ?? 'Overview';
+const builtInViews = [...views,'Open Issues','Pending Checks',...pointViews.keys()];
+const customViews = () => activeProject.customViews ?? [];
+const customView = name => customViews().find(view=>view.name===name);
+const currentView = () => [...builtInViews,...customViews().map(view=>view.name)].find(view=>'#'+encodeURIComponent(slug(view)) === location.hash) ?? 'Overview';
 function closeNavigation() {
  document.body.classList.remove('nav-open');
  document.querySelector('#menu').setAttribute('aria-expanded','false');
@@ -95,8 +98,25 @@ function backFromView() {
  if((history.state?.deskDepth??0)>0) history.back();
  else go('Overview');
 }
+function viewIcon(name) {
+ const rules=[
+  [/transport|deploy|release|\btr\b|\b(dev|qas|prd)\b/i,'box'],
+  [/sign[ -]?off|go[ -]?live|cutover/i,'flag'],
+  [/check|ready|readiness|validat|confirm/i,'check'],
+  [/issue|error|incident|fault|bug|tracker/i,'list'],
+  [/pending|overdue|time|work/i,'clock'],
+  [/guid(e|es)|training|library/i,'book'],
+  [/report|summary|document|notes/i,'file']
+ ];
+ return rules.find(([pattern])=>pattern.test(name))?.[1] ?? 'layers';
+}
 function renderNav(view) {
- document.querySelector('#nav').innerHTML = navGroups.map(([group,links])=>'<div class="navgroup"><span class="navlabel">'+group+'</span>'+links.map(([label,symbol])=>'<button data-view="'+label+'"'+(view===label?' class="active" aria-current="page"':'')+'>'+icon(symbol)+label+'</button>').join('')+'</div>').join('');
+ document.querySelector('#nav').innerHTML = navGroups.map(([group,links])=>{
+  const canAdd=group!=='Environments';
+  const added=customViews().filter(entry=>entry.group===group).map(entry=>[entry.name,viewIcon(entry.name)]);
+  const add=canAdd?'<button type="button" class="add-nav-view" data-add-view="'+group+'" aria-label="Add to '+group+'" title="Add to '+group+'">'+icon('plus')+'</button>':'';
+  return '<div class="navgroup"><div class="navgroup-title"><span class="navlabel">'+group+'</span>'+add+'</div>'+[...links,...added].map(([label,symbol])=>'<button data-view="'+escape(label)+'"'+(view===label?' class="active" aria-current="page"':'')+'>'+icon(symbol)+escape(label)+'</button>').join('')+'</div>';
+ }).join('');
  document.querySelector('#crumb').textContent=view;
  document.querySelector('#workspace-back').hidden=view==='Overview'&&!(history.state?.deskDepth>0);
  document.querySelector('#workspace-project').textContent=activeProject.name;
@@ -175,6 +195,11 @@ function overview() {
  '<p class="footnote">'+(workspaceStorage.isAccount?'Changes are saved to your account.':'Changes are saved in this browser.')+'</p>';
 }
 function matchView(record,view) {
+ const custom=customView(view);
+ if(custom) return (!custom.kind||record.kind===custom.kind)
+  && (!custom.environment||record.environment===custom.environment)
+  && (!custom.status||record.status===custom.status)
+  && (!custom.scenario||record.scenario===custom.scenario);
  const pointView=pointViews.get(view);
  if(pointView) return pointEnvironment(record)===pointView.env&&matchesPoint(record,pointView.filter);
  if (view==='All Items') return true;
@@ -190,7 +215,7 @@ function matchView(record,view) {
  return record.scenario===view;
 }
 function pageHeading(view) {
- return '<div class="pagehead"><h1>'+escape(view)+'</h1><p class="subtitle">'+escape(descriptions[view] ?? 'Review records and evidence for '+view+'.')+'</p></div>';
+ return '<div class="pagehead"><h1>'+escape(view)+'</h1><p class="subtitle">'+escape(descriptions[view] ?? 'Review records and evidence for '+view+'.')+'</p>'+(customView(view)?'<button type="button" class="secondary" data-edit-view>Edit view</button>':'')+'</div>';
 }
 const collapsedByProject=new Map();
 const recordFilters=new Map();
@@ -262,7 +287,7 @@ function recordTable(view) {
 }
 function recordsPage(view) {
  const selectedKind=pointKinds.find(point=>point.label===pointViews.get(view)?.filter)?.kind;
- const kind = selectedKind??(view==='Go-Live Sign-off'?'Sign-off':['Production Readiness','Pending Checks'].includes(view)?'Validation':'Issue');
+ const kind = (customView(view)?.kind||selectedKind)??(view==='Go-Live Sign-off'?'Sign-off':['Production Readiness','Pending Checks'].includes(view)?'Validation':'Issue');
  const owners=[...new Set(records.map(record=>record.owner?.trim()).filter(owner=>owner&&owner!=='Unassigned'))].sort((a,b)=>a.localeCompare(b));
  const workFilters=view==='My Work'?'<select id="work-scope" aria-label="Work category">'+options(workScopes)+'</select><select id="owner-filter" aria-label="Filter by owner">'+options(['All owners','Unassigned',...owners])+'</select>':'';
  return pageHeading(view)+'<section class="panel"><div class="filterbar"><input id="search" type="search" aria-label="Search items" placeholder="Search items…">'+workFilters+'<select id="env-filter" aria-label="Filter by environment">'+options(['All environments',...environments,'Unspecified'])+'</select><select id="status-filter" aria-label="Filter by status">'+options(view==='My Work'?['All statuses','Open','In progress','Blocked']:['All statuses',...statuses])+'</select><button class="secondary" data-new="'+kind+'">'+icon('plus')+' Add '+kind.toLowerCase()+'</button></div><p class="muted" id="record-count" aria-live="polite"></p><div class="tablewrap"><table class="responsive-records"><thead><tr><th scope="col">Item</th><th scope="col">Environment</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Owner / due</th><th scope="col">Next action</th><th scope="col">Actions</th></tr></thead><tbody id="tablebody"></tbody></table></div></section>';
@@ -315,7 +340,7 @@ function render() {
   headerNew.dataset.trNew='';
  } else {
   delete headerNew.dataset.trNew;
-  headerNew.dataset.new='Issue';
+  headerNew.dataset.new=customView(view)?.kind||'Issue';
  }
  if(transportView) renderTransports();
  else if(view==='Overview') {
@@ -398,7 +423,8 @@ function toggleSignoff() {
 function newRecord(kind, template) {
  const view=currentView();
  const scenario=kind==='Sign-off'?'Go-Live Sign-off':scenarios.includes(view)?view:kind==='Validation'?'Production Readiness':'Sourcing';
- editRecord({...defaults,kind,platform:'SAP Ariba',scenario,environment:environments.includes(pointViews.get(view)?.env??view)?(pointViews.get(view)?.env??view):'Unspecified', finding:findings.includes(view)?view:defaults.finding,...template});
+ const custom=customView(view);
+ editRecord({...defaults,kind,platform:'SAP Ariba',scenario,environment:environments.includes(pointViews.get(view)?.env??view)?(pointViews.get(view)?.env??view):'Unspecified', finding:findings.includes(view)?view:defaults.finding,...(custom?.environment?{environment:custom.environment}:{}),...(custom?.scenario?{scenario:custom.scenario}:{}),...(custom?.status?{status:custom.status}:{}),...template});
 }
 form.addEventListener('submit',async event=>{
  event.preventDefault();
@@ -431,6 +457,8 @@ document.addEventListener('click',async event=>{
  const button=event.target.closest('button');
  if(!button) return;
  if(button.dataset.view) go(button.dataset.view);
+ if(button.dataset.addView) openViewEditor(button.dataset.addView);
+ if(button.hasAttribute('data-edit-view')) openViewEditor(customView(currentView()).group,customView(currentView()));
  if(button.dataset.branch) {
   const collapsed=projectBranches();
   const id=button.dataset.branch;
@@ -500,6 +528,67 @@ dialog.addEventListener('cancel',event=>{
 window.addEventListener('hashchange',()=>{ render(); window.scrollTo(0,0); });
 window.addEventListener('storage',event=>{
  if(event.key===projectStorageKey(storageKey)&&!dialog.open) { records=readRecords(); render(); }
+});
+const viewEditor=document.createElement('dialog');
+viewEditor.setAttribute('aria-labelledby','custom-view-title');
+viewEditor.innerHTML='<form><div class="formtop"><h2 id="custom-view-title"></h2></div><div class="formbody">'+
+ '<label class="wide">Name<input name="name" maxlength="64" required></label>'+
+ [['kind','Item type',kinds],['environment','Environment',[...environments,'Unspecified']],['status','Status',statuses],['scenario','Integration scenario',scenarios]].map(([key,label,values])=>
+ '<label>'+label+'<select name="'+key+'"><option value="">Any</option>'+options(values)+'</select></label>').join('')+
+ '<p class="wide" role="status"></p></div><div class="formbottom"><div class="actions"><button type="button" class="secondary" data-view-remove>Remove view</button><button type="button" class="secondary" data-view-cancel>Cancel</button><button class="primary" type="submit">Save view</button></div></div></form>';
+document.body.append(viewEditor);
+const viewForm=viewEditor.querySelector('form');
+const viewError=viewEditor.querySelector('[role=status]');
+const removeView=viewEditor.querySelector('[data-view-remove]');
+const cancelView=viewEditor.querySelector('[data-view-cancel]');
+let viewDraft;
+let savingView=false;
+function openViewEditor(group,entry) {
+ viewDraft={group,entry,projectId:activeProject.id};
+ viewForm.reset();
+ for(const field of ['name','kind','environment','status','scenario']) viewForm.elements[field].value=entry?.[field]??'';
+ viewError.textContent='';
+ removeView.hidden=!entry;
+ viewEditor.querySelector('h2').textContent=entry?'Edit view':'Add to '+group;
+ viewEditor.showModal();
+ viewForm.elements.name.focus();
+}
+async function saveView(control,entry) {
+ const {entry:previous,projectId}=viewDraft;
+ if(savingView||activeProject.id!==projectId) return;
+ savingView=true;
+ cancelView.disabled=true;
+ viewError.textContent='';
+ const current=customViews();
+ const next=previous?current.flatMap(view=>view!==previous?[view]:entry?[entry]:[]):[...current,entry];
+ const project={...activeProject,customViews:next};
+ const updated=projects.map(item=>item.id===projectId?project:item);
+ try {
+  await withButtonWait(control,()=>workspaceStorage.setItem(projectListKey,JSON.stringify(updated)));
+  projects=updated;
+  activeProject=project;
+  viewEditor.close();
+  if(entry&&currentView()!==entry.name) go(entry.name);
+  else {
+   if(!entry) history.replaceState(history.state,'','#overview');
+   render();
+  }
+  notify(entry?'View saved':'View removed');
+ } catch(error) { viewError.textContent=error.message||'The view could not be saved.'; }
+ finally { savingView=false; cancelView.disabled=false; }
+}
+viewEditor.addEventListener('cancel',event=>{if(savingView) event.preventDefault();});
+cancelView.addEventListener('click',()=>viewEditor.close());
+removeView.addEventListener('click',()=>saveView(removeView,null));
+viewForm.addEventListener('submit',event=>{
+ event.preventDefault();
+ const entry={...Object.fromEntries(new FormData(viewForm)),group:viewDraft.group};
+ entry.name=entry.name.trim().replace(/\s+/g,' ');
+ if(!entry.name||[...builtInViews,...customViews().filter(view=>view!==viewDraft.entry).map(view=>view.name)].some(name=>slug(name)===slug(entry.name))) {
+  viewError.textContent='Enter a unique view name.';
+  return;
+ }
+ saveView(event.submitter,entry);
 });
 initProjectEvents();
 initEvidenceEvents();

@@ -125,7 +125,7 @@ function initProjectEvents() {
    error.hidden=false;
    return;
   }
-  const project={id,name};
+  const project={...(renaming?activeProject:{}),id,name};
   const updated=renaming?projects.map(item=>item.id===id?project:item):[...projects,project];
   try { await withButtonWait(event.submitter,()=>workspaceStorage.setItem(projectListKey,JSON.stringify(updated))); }
   catch(failure) {

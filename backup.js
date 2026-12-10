@@ -27,7 +27,7 @@ async function exportProjectBackup() {
   if(projectId!==project.id||!allowedIds[kind]?.has(id)) continue;
   attachments.push({kind,id,name:image.name,added:image.added,data:await fileData(image.file)});
  }
- const data={format:backupFormat,name:project.name,items,transports,attachments};
+ const data={format:backupFormat,name:project.name,customViews:project.customViews??[],items,transports,attachments};
  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
  const link=document.createElement('a');
  link.href=url;
@@ -40,6 +40,17 @@ function validateBackup(data) {
  if(data?.format!==backupFormat||typeof data.name!=='string'||!data.name.trim()||
     !Array.isArray(data.items)||!Array.isArray(data.transports)||!Array.isArray(data.attachments)) {
   throw Error('Choose a project backup exported from Ariba Integration Desk.');
+ }
+ if(data.customViews!==undefined) {
+  const used=new Set(builtInViews.map(slug));
+  if(!Array.isArray(data.customViews)||!data.customViews.every(view=>{
+   if(typeof view?.name!=='string'||!view.name.trim()||view.name.length>64||
+      !['Workspace','Saved views'].includes(view.group)||used.has(slug(view.name))||
+      !['',...kinds].includes(view.kind)||!['',...environments,'Unspecified'].includes(view.environment)||
+      !['',...statuses].includes(view.status)||!['',...scenarios].includes(view.scenario)) return false;
+   used.add(slug(view.name));
+   return true;
+  })) throw Error('This backup contains invalid custom views.');
  }
  const isText=value=>typeof value==='string';
  const optionalText=(record,keys)=>keys.every(key=>record[key]===undefined||isText(record[key]));
@@ -77,8 +88,8 @@ async function importProjectBackup(file) {
  validateBackup(data);
  const name=data.name.trim().slice(0,80);
  const existing=projects.find(project=>project.name.trim().toLowerCase()===name.toLowerCase());
- const project=existing??{id:crypto.randomUUID(),name};
- if(existing&&!confirm('Replace the tracker items and transport requests in '+existing.name+' with this backup?')) {
+ const project={...(existing??{id:crypto.randomUUID(),name}),...(data.customViews===undefined?{}:{customViews:data.customViews})};
+ if(existing&&!confirm('Replace the backed-up project content in '+existing.name+' with this backup?')) {
   backupStatus.textContent='Import cancelled.';
   return;
  }
@@ -94,9 +105,9 @@ async function importProjectBackup(file) {
  }
  const itemsKey=projectStorageKey(storageKey,project);
  const requestsKey=projectStorageKey(transportKey,project);
- const updated=existing?projects:[...projects,project];
+ const updated=existing?projects.map(item=>item.id===existing.id?project:item):[...projects,project];
  const entries=[[itemsKey,JSON.stringify(data.items)],[requestsKey,JSON.stringify(data.transports)]];
- if(!existing) entries.push([projectListKey,JSON.stringify(updated)]);
+ if(!existing||data.customViews!==undefined) entries.push([projectListKey,JSON.stringify(updated)]);
  const prior=entries.map(([key])=>[key,workspaceStorage.getItem(key)]);
  const pendingImages=[];
  if(images.length) {

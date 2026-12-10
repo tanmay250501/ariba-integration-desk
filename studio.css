@@ -349,3 +349,7 @@ button[aria-busy="true"] { cursor:progress; }
 #owner-console-link{display:block;margin:.65rem 1rem;padding:.45rem .65rem;border:1px solid #75529d;border-radius:.5rem;color:#f0dafa;text-decoration:none}
 #owner-console-link:hover{background:#38204f}
 #owner-console-link[hidden]{display:none}
+
+.navgroup-title{display:flex;align-items:center;justify-content:space-between}
+#nav .add-nav-view{display:grid;place-items:center;width:34px;min-height:32px;padding:4px;flex:none}
+#nav .add-nav-view svg{width:18px;height:18px}

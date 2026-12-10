@@ -1,0 +1,35 @@
+export function showRecovery(host,client) {
+  const panel=document.createElement('section');
+  panel.className='panel';
+  panel.innerHTML='<h1>Reset your password</h1><p role="status">Checking your reset link…</p><form class="stack" hidden><label>New password<input type="password" name="password" minlength="12" autocomplete="new-password" required></label><label>Confirm password<input type="password" name="confirmation" minlength="12" autocomplete="new-password" required></label><button type="submit" class="primary">Save new password</button></form><a href="/">Return to sign in</a>';
+  host.replaceChildren(panel);
+  const status=panel.querySelector('[role=status]');
+  const form=panel.querySelector('form');
+  client.auth.onAuthStateChange((event,session)=>{
+    if(event==='PASSWORD_RECOVERY'&&session) {
+      status.textContent='Enter a new password with at least 12 characters.';
+      form.hidden=false;
+    }
+  });
+  client.auth.getSession().then(({data,error})=>{
+    if(error||!data.session) status.textContent='This reset link is expired or invalid. Ask the workspace owner to send a fresh link.';
+  });
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(form.elements.password.value!==form.elements.confirmation.value) {
+      status.textContent='The passwords must match.';
+      return;
+    }
+    event.submitter.disabled=true;
+    try {
+      const {error}=await client.auth.updateUser({password:form.elements.password.value});
+      if(error) throw error;
+      await client.auth.signOut({scope:'global'});
+      form.reset();
+      form.hidden=true;
+      status.textContent='Password updated. Return to sign in with your new password.';
+    } catch(error) {
+      status.textContent=error.message||'Your password could not be changed.';
+    } finally {event.submitter.disabled=false;}
+  };
+}

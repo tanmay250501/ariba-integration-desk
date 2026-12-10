@@ -1,0 +1,276 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm';
+import { supabaseUrl, supabaseKey } from '/account/config.js';
+import { readCopy } from '/account/copy.js';
+
+const client = createClient(supabaseUrl, supabaseKey, {auth:{flowType:'pkce'}});
+const q = selector => document.querySelector(selector);
+const status = q('#status');
+const dashboard = q('#console');
+const verify = q('#verify');
+const confirmation = q('#confirm');
+const timestamp = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+const dayTime = value => value ? timestamp.format(new Date(value)) : '—';
+let factorId, current, account, pendingAction, preview, expiry;
+let search = '', offset = 0, rows = 0, images = 0;
+
+function el(tag,text) {
+  const node=document.createElement(tag);
+  if(text!==undefined) node.textContent=text;
+  return node;
+}
+function button(label,callback,danger=false) {
+  const node=el('button',label);
+  node.type='button';
+  if(danger) node.className='danger';
+  node.addEventListener('click',()=>run(node,callback));
+  return node;
+}
+function unwrap(result) {
+  if(result.error) throw result.error;
+  return result.data;
+}
+function clearPreview() {
+  q('#preview').replaceChildren();
+  if(preview) URL.revokeObjectURL(preview);
+  preview=null;
+}
+function closeAccount() {
+  account=null;
+  clearPreview();
+  q('#detail').hidden=true;
+  for(const selector of ['#logins','#collections','#attachments','#payload','#account-actions']) q(selector).replaceChildren();
+}
+function lockConsole(message) {
+  clearTimeout(expiry);
+  current=null;
+  dashboard.hidden=true;
+  verify.hidden=false;
+  closeAccount();
+  if(confirmation.open) confirmation.close();
+  for(const selector of ['#metrics','#chart','#users','#paging','#audit']) q(selector).replaceChildren();
+  status.textContent=message;
+}
+async function api(action,params={}) {
+  const {session}=unwrap(await client.auth.getSession());
+  if(!session) throw Error('Sign in again to use the owner console.');
+  const response=await fetch(supabaseUrl+'/functions/v1/ariba-admin',{
+    method:'POST',
+    headers:{Authorization:'Bearer '+session.access_token,apikey:supabaseKey,'Content-Type':'application/json'},
+    body:JSON.stringify({action,...params}),
+    cache:'no-store'
+  });
+  if(response.status===403) {
+    lockConsole('Verify with your authenticator to continue.');
+    throw Error('Owner verification required.');
+  }
+  if(!response.ok) {
+    const problem=await response.json().catch(()=>null);
+    throw Error(problem?.error||'Request failed. Try again.');
+  }
+  return action==='image' ? response.blob() : response.json();
+}
+async function run(control,callback,errorHost=status) {
+  control.disabled=true;
+  errorHost.textContent='';
+  try { await callback(); }
+  catch(error) { if(error.message!=='Owner verification required.') errorHost.textContent=error.message||'Request failed.'; }
+  finally { control.disabled=false; }
+}
+function size(value) {
+  if(!value) return '0 B';
+  const unit=Math.min(4,Math.floor(Math.log(value)/Math.log(1024)));
+  return new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(value/1024**unit)+' '+['B','KB','MB','GB','TB'][unit];
+}
+function list(host,values,empty) {
+  host.replaceChildren(...(values.length?values.map(value=>el('li',value)):[el('li',empty)]));
+}
+function pager(host,previous,next) {
+  host.replaceChildren();
+  if(previous) host.append(button('Previous',previous));
+  if(next) host.append(button('Next',next));
+}
+async function loadOverview() {
+  const data=await api('overview',{search,offset});
+  if(!current) return;
+  q('#metrics').replaceChildren(...[['Registered accounts',data.total],['Active in last 10 min',data.active],['Locked accounts',data.locked]].map(([label,count])=>{
+    const metric=el('div');
+    metric.className='metric';
+    metric.append(el('strong',count),el('span',label));
+    return metric;
+  }));
+  const maximum=Math.max(1,...data.activity.map(day=>day.count));
+  q('#chart').replaceChildren(...data.activity.map(day=>{
+    const column=el('div');
+    const bar=el('i');
+    bar.setAttribute('aria-hidden','true');
+    bar.style.height=(100*day.count/maximum)+'%';
+    column.append(el('strong',day.count),bar,el('time',day.day.slice(5)));
+    return column;
+  }));
+  q('#users').replaceChildren(...data.users.map(user=>{
+    const row=el('tr');
+    const state=user.owner?'Owner':user.deleting?'Deletion pending':user.locked?'Locked':user.email_confirmed_at?'Active':'Unverified';
+    row.append(...[user.email||user.id,state,dayTime(user.created_at),dayTime(user.last_sign_in_at),dayTime(user.last_active),size(user.database_bytes),size(user.attachment_bytes)].map(text=>el('td',text)));
+    const cell=el('td');
+    cell.append(button('Inspect',()=>openAccount(user)));
+    row.append(cell);
+    return row;
+  }));
+  if(!data.users.length) {
+    const row=el('tr'), cell=el('td','No matching accounts.');
+    cell.colSpan=8;
+    row.append(cell);
+    q('#users').append(row);
+  }
+  pager(q('#paging'),offset>0&&(()=>{offset-=25;return loadOverview();}),offset+25<data.matching&&(()=>{offset+=25;return loadOverview();}));
+  list(q('#audit'),data.audit.map(entry=>dayTime(entry.at)+' · '+entry.action.replaceAll('_',' ')+(entry.subject?' · '+entry.subject:'')),'No admin actions yet.');
+}
+async function openAccount(user) {
+  closeAccount();
+  account=user;
+  rows=0;
+  images=0;
+  q('#detail-title').textContent=user.email||user.id;
+  const actions=q('#account-actions');
+  if(!user.owner) {
+    if(!user.deleting && user.email) actions.append(button('Send password reset',()=>openConfirm('reset')));
+    if(!user.deleting) actions.append(button(user.locked?'Unlock account':'Lock account',()=>openConfirm(user.locked?'unlock':'lock')));
+    if(user.email) actions.append(button(user.deleting?'Resume deletion':'Delete account',()=>openConfirm('delete'),true));
+  }
+  await loadDetail(user);
+  if(account===user) q('#detail').focus();
+}
+async function loadDetail(user) {
+  const data=await api('detail',{target:user.id,rows,images});
+  if(account!==user) return;
+  list(q('#logins'),data.logins.map(dayTime),'No sign-ins available in the Auth audit history.');
+  const collections=q('#collections');
+  collections.replaceChildren();
+  for(const item of data.rows) collections.append(button(item.storage_key+' · '+size(item.bytes),()=>showPayload(user,item.storage_key,0)));
+  if(!data.rows.length) collections.append(el('p','No workspace collections on this page.'));
+  const rowNav=el('div');
+  rowNav.className='actions';
+  pager(rowNav,rows>0&&(()=>{rows-=25;return loadDetail(user);}),data.rows.length===25&&(()=>{rows+=25;return loadDetail(user);}));
+  collections.append(rowNav);
+  const attachments=q('#attachments');
+  attachments.replaceChildren();
+  for(const item of data.images) attachments.append(button(item.name,async()=>{
+    const blob=await api('image',{target:user.id,id:item.id});
+    if(account!==user) return;
+    clearPreview();
+    preview=URL.createObjectURL(blob);
+    const img=el('img');
+    img.src=preview;
+    img.alt=item.name;
+    q('#preview').append(button('Close preview',clearPreview),img);
+  }));
+  if(!data.images.length) attachments.append(el('p','No evidence files on this page.'));
+  const imageNav=el('div');
+  imageNav.className='actions';
+  pager(imageNav,images>0&&(()=>{images-=25;return loadDetail(user);}),data.images.length===25&&(()=>{images+=25;return loadDetail(user);}));
+  attachments.append(imageNav);
+  q('#detail').hidden=false;
+}
+async function showPayload(user,key,start) {
+  const data=await api('payload',{target:user.id,key,offset:start});
+  if(account!==user) return;
+  const panel=q('#payload');
+  panel.replaceChildren(el('h4',key),el('pre',data===null?'Collection no longer exists.':JSON.stringify(data.items??data.value,null,2)));
+  const navigation=el('div');
+  navigation.className='actions';
+  pager(navigation,start>0&&(()=>showPayload(user,key,start-5)),data?.total>start+5&&(()=>showPayload(user,key,start+5)));
+  panel.append(navigation);
+}
+const actionCopy={
+  lock:['Lock account','This revokes current sessions and blocks workspace access. You can unlock the account later.'],
+  unlock:['Unlock account','This account can sign in again.'],
+  reset:['Send password reset','Supabase will email a password reset link to this account.'],
+  delete:['Delete permanently','This permanently deletes this account, its projects, tracker items, transport requests, and uploaded screenshots. This cannot be undone.']
+};
+function openConfirm(action) {
+  pendingAction=action;
+  q('#confirm-form').reset();
+  q('#confirm-title').textContent=actionCopy[action][0];
+  q('#confirm-info').textContent=(account.email||account.id)+' — '+actionCopy[action][1];
+  q('#confirm-button').textContent=actionCopy[action][0];
+  q('#confirm-button').className=action==='delete'?'danger':'';
+  q('#confirm-button').disabled=action==='delete';
+  q('#confirm-entry').hidden=action!=='delete';
+  q('#confirm-status').textContent='';
+  confirmation.showModal();
+  q('#cancel').focus();
+}
+q('#confirm-entry input').addEventListener('input',event=>{q('#confirm-button').disabled=event.target.value!==account?.email;});
+q('#cancel').onclick=()=>confirmation.close();
+confirmation.addEventListener('cancel',event=>{if(q('#cancel').disabled)event.preventDefault();});
+q('#confirm-form').onsubmit=event=>{
+  event.preventDefault();
+  const action=pendingAction;
+  const target=account?.id;
+  const confirm=event.target.elements.confirmation.value;
+  if(!target || (action==='delete' && confirm!==account.email)) return;
+  run(event.submitter,async()=>{
+    q('#cancel').disabled=true;
+    try {
+      const result=await api(action,{target,confirm});
+      confirmation.close();
+      closeAccount();
+      offset=0;
+      await loadOverview();
+      status.textContent=result.pending?'The account is locked. Use Resume deletion to finish removing its attachments.':
+        {delete:'Account deleted.',reset:'Password reset email requested.',lock:'Account locked.',unlock:'Account unlocked.'}[action];
+    } finally {q('#cancel').disabled=false;}
+  },q('#confirm-status'));
+};
+q('#search').onsubmit=event=>{
+  event.preventDefault();
+  search=event.target.elements.email.value;
+  offset=0;
+  closeAccount();
+  run(event.submitter,loadOverview);
+};
+q('#copy').onsubmit=event=>{
+  event.preventDefault();
+  run(event.submitter,async()=>{
+    await api('copy',{values:Object.fromEntries(new FormData(event.target))});
+    await loadOverview();
+    status.textContent='Headings published.';
+  });
+};
+q('#enroll').onclick=()=>run(q('#enroll'),async()=>{
+  const factor=unwrap(await client.auth.mfa.enroll({factorType:'totp',issuer:'Ariba Integration Desk'}));
+  factorId=factor.id;
+  q('#setup-key').textContent=factor.totp.secret;
+  q('#setup').hidden=false;
+  q('#enroll').hidden=true;
+  q('#mfa').hidden=false;
+});
+q('#mfa').onsubmit=event=>{
+  event.preventDefault();
+  run(event.submitter,async()=>{
+    unwrap(await client.auth.mfa.challengeAndVerify({factorId,code:event.target.elements.code.value}));
+    event.target.reset();
+    q('#setup-key').textContent='';
+    q('#setup').hidden=true;
+    current=true;
+    await loadOverview();
+    const copy=await readCopy(client);
+    for(const [key,value] of Object.entries(copy)) if(q('#copy').elements.namedItem(key)) q('#copy').elements.namedItem(key).value=value;
+    verify.hidden=true;
+    dashboard.hidden=false;
+    clearTimeout(expiry);
+    expiry=setTimeout(()=>lockConsole('Admin access expired. Verify again to continue.'),14*60*1000);
+  });
+};
+async function start() {
+  const {user}=unwrap(await client.auth.getUser());
+  if(user?.email?.toLowerCase()!=='tanmaysawwalakhe2@gmail.com'||!user.email_confirmed_at) throw Error('Sign in to the workspace with the owner account to open this console.');
+  const factors=unwrap(await client.auth.mfa.listFactors());
+  factorId=factors.totp.find(factor=>factor.status==='verified')?.id;
+  verify.hidden=false;
+  q('#enroll').hidden=Boolean(factorId);
+  q('#mfa').hidden=!factorId;
+  status.textContent=factorId?'Use a fresh code from your authenticator.':'Set up an authenticator to protect owner access.';
+  client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.replace('/');});
+}
+start().catch(error=>{status.textContent=error.message;});

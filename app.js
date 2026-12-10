@@ -167,7 +167,7 @@ function overview() {
   return '<div class="env"><div class="envlabel"><strong>'+env+'</strong><span>'+issues+' open '+(issues===1?'issue':'issues')+' · '+completed+'/'+group.length+' complete</span></div><div class="track"><i style="width:'+(group.length ? 100*completed/group.length : 0)+'%"></i></div></div>';
  }).join('');
  const queue = records.filter(openIssues).slice().sort((a,b)=>priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
- return '<section class="hero"><div class="hero-instrument" aria-hidden="true"><span class="hero-signal"></span><span class="hero-marker"></span><span class="hero-marker"></span><span class="hero-marker"></span></div><div class="hero-content"><p class="eyebrow">SAP Ariba Operations</p><h1>Integration<br>workspace<span class="hero-period">.</span></h1><p>Manage integration issues, transport requests, and go-live readiness for '+escape(activeProject.name)+'.</p><div class="hero-actions"><button class="secondary" data-view="Production Readiness">'+icon('check')+' Review readiness</button><button class="secondary hero-quiet" data-view="Transport Requests">'+icon('box')+' View transports</button><button class="secondary hero-quiet" data-view="My Work">'+icon('clock')+' My Work</button></div></div></section>'+
+ return '<section class="hero"><div class="hero-instrument" aria-hidden="true"><span class="hero-signal"></span><span class="hero-marker"></span><span class="hero-marker"></span><span class="hero-marker"></span></div><div class="hero-content"><p class="eyebrow">SAP Ariba Operations</p><h1 id="overview-title">Integration<br>workspace<span class="hero-period">.</span></h1><p id="overview-description" data-project="'+escape(activeProject.name)+'">Manage integration issues, transport requests, and go-live readiness for '+escape(activeProject.name)+'.</p><div class="hero-actions"><button class="secondary" data-view="Production Readiness">'+icon('check')+' Review readiness</button><button class="secondary hero-quiet" data-view="Transport Requests">'+icon('box')+' View transports</button><button class="secondary hero-quiet" data-view="My Work">'+icon('clock')+' My Work</button></div></div></section>'+
  openPointsChart()+
  '<div class="dashboard-heading"><h2>Workspace activity</h2></div><section class="metrics" aria-label="Workspace metrics">'+metrics.map(([label,view,count,symbol])=>'<button class="metric" data-view="'+view+'"><span>'+icon(symbol)+'</span><strong>'+count+'</strong><small>'+label+'</small></button>').join('')+'</section>'+
  '<div class="grid overview-grid"><section class="panel"><div class="panelhead"><h2>Open issue queue</h2><button class="textbtn" data-view="Issue Tracker">View tracker</button></div>'+(queue.slice(0,5).map(queueRow).join('')||'<div class="queue-empty"><span>'+icon('check')+'</span><strong>No open issues</strong><button class="textbtn" data-new="Issue">Add an issue</button></div>')+'</section>'+
@@ -320,6 +320,7 @@ function render() {
  if(transportView) renderTransports();
  else if(view==='Overview') {
   main.innerHTML=overview();
+  window.updateWorkspaceCopy?.();
   scheduleDashboardMotion();
  }
  else if(view==='Checklist Library') main.innerHTML=library();

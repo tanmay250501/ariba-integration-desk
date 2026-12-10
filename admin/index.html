@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Owner console | Ariba Integration Desk</title>
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+  <header class="top"><a href="/">← Workspace</a><span>Owner console</span></header>
+  <main id="admin">
+    <h1>Owner console</h1>
+    <p id="status" role="status">Checking your session…</p>
+    <section id="verify" class="panel" hidden>
+      <h2>Verify with your authenticator</h2>
+      <button id="enroll" type="button" hidden>Set up authenticator</button>
+      <div id="setup" hidden>
+        <p>In your authenticator app, add a time-based account and enter this setup key.</p>
+        <code id="setup-key"></code>
+      </div>
+      <form id="mfa" hidden>
+        <label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+        <button type="submit">Verify</button>
+      </form>
+    </section>
+    <div id="console" hidden>
+      <section class="metrics" aria-label="Account totals" id="metrics"></section>
+      <section class="panel"><h2>Workspace activity</h2><p>Unique accounts active each day over the last 14 days, in UTC.</p><div id="chart" class="chart"></div></section>
+      <section class="panel">
+        <h2>Users</h2>
+        <p>Database usage estimates workspace records. Attachments are measured separately.</p>
+        <form id="search"><label>Search by email<input type="search" name="email" maxlength="160"></label><button>Search</button></form>
+        <div class="table-wrap"><table><thead><tr><th>Account</th><th>Status</th><th>Created</th><th>Last sign-in</th><th>Last active</th><th>Database</th><th>Attachments</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+        <div class="actions" id="paging"></div>
+      </section>
+      <section id="detail" class="panel" hidden tabindex="-1">
+        <h2 id="detail-title">Account details</h2>
+        <div id="account-actions" class="actions"></div>
+        <h3>Recent sign-ins</h3><ul id="logins"></ul>
+        <h3>Workspace records</h3><div id="collections"></div>
+        <div id="payload"></div>
+        <h3>Screenshot evidence</h3><div id="attachments"></div>
+        <div id="preview"></div>
+      </section>
+      <section class="panel">
+        <h2>Workspace headings</h2>
+        <form id="copy" class="copy">
+          <label>Site name<input name="siteName" maxlength="100" required></label>
+          <label>Sidebar brand<input name="brand" maxlength="100" required></label>
+          <label>Workspace label<input name="workspaceLabel" maxlength="100" required></label>
+          <label>Overview heading<input name="overviewTitle" maxlength="100" required></label>
+          <label class="wide">Overview description<textarea name="overviewDescription" maxlength="220" required></textarea></label>
+          <button type="submit">Publish headings</button>
+        </form>
+      </section>
+      <section class="panel"><h2>Recent admin actions</h2><ul id="audit" class="audit"></ul></section>
+    </div>
+  </main>
+  <dialog id="confirm">
+    <form id="confirm-form">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-info"></p>
+      <label id="confirm-entry" hidden>Type the exact account email<input name="confirmation" autocomplete="off"></label>
+      <p id="confirm-status" role="status"></p>
+      <div class="actions"><button type="button" id="cancel">Cancel</button><button type="submit" id="confirm-button"></button></div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,3 +1,5 @@
+import { readCopy,applyCopy } from './copy.js';
+import { showRecovery } from './recovery.js';
 import { showAccountGate } from './sign-in.js';
 import { accountStorage,accountEvidence } from './storage.js';
 import { supabaseUrl,supabaseKey } from './config.js';
@@ -51,11 +53,25 @@ async function start() {
     return;
   }
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm');
+  if(new URLSearchParams(location.hash.slice(1)).get('type')==='recovery') {
+    const recovery=createClient(supabaseUrl,supabaseKey,{auth:{flowType:'implicit',persistSession:false,autoRefreshToken:false}});
+    showRecovery(gateHost,recovery);
+    return;
+  }
   const client=createClient(supabaseUrl,supabaseKey,{auth:{flowType:'pkce'}});
+  readCopy(client).then(copy=>{
+    window.updateWorkspaceCopy=()=>applyCopy(copy);
+    window.updateWorkspaceCopy();
+  }).catch(()=>{});
   async function openAccount(session) {
     const {data,error}=await client.auth.getUser();
     if (error||!data.user||data.user.id!==session.user.id) throw Error('Your session could not be verified. Please sign in again.');
     const user=data.user;
+    const access=await client.rpc('ariba_workspace_seen');
+    if(access.error) throw access.error;
+    if(!access.data) throw Error('This account cannot access the workspace.');
+    document.querySelector('#owner-console-link').hidden=
+      user.email?.toLowerCase()!=='tanmaysawwalakhe2@gmail.com'||!user.email_confirmed_at;
     const storage=await accountStorage(client,user.id);
     identity.textContent=user.email||'Signed in';
     exit.textContent='Sign out';
@@ -66,6 +82,19 @@ async function start() {
     };
     const evidence=accountEvidence(client,user.id);
     await loadTracker(storage,evidence);
+    window.updateWorkspaceCopy?.();
+    let checkedAt=Date.now();
+    const heartbeat=async()=>{
+      if(document.hidden||Date.now()-checkedAt<60000) return;
+      checkedAt=Date.now();
+      const result=await client.rpc('ariba_workspace_seen').catch(()=>null);
+      if(result && (result.data===false||result.error?.code==='PGRST301')) {
+        await client.auth.signOut({scope:'local'});
+        location.replace(location.pathname);
+      }
+    };
+    window.setInterval(heartbeat,5*60*1000);
+    document.addEventListener('visibilitychange',heartbeat);
     evidence.flushCleanup().catch(()=>window.dispatchEvent(new Event('cleanup-pending')));
     client.auth.onAuthStateChange((event,nextSession)=>{
       if(event==='SIGNED_OUT'||(nextSession?.user.id&&nextSession.user.id!==user.id)) location.replace(location.pathname);
@@ -80,5 +109,6 @@ async function start() {
     onAuthenticated:openAccount,
     onLocalBackup:()=>{location.href='?workspace=browser';}
   }));
+  window.updateWorkspaceCopy?.();
 }
 start().catch(()=>showFailure('The account workspace could not load. Reload to try again.'));

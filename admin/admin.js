@@ -1,3 +1,4 @@
+import { trackPresence } from '/account/presence.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm';
 import { supabaseUrl, supabaseKey } from '/account/config.js';
 import { readCopy } from '/account/copy.js';
@@ -10,7 +11,7 @@ const verify = q('#verify');
 const confirmation = q('#confirm');
 const timestamp = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
 const dayTime = value => value ? timestamp.format(new Date(value)) : '—';
-let factorId, current, account, pendingAction, preview, expiry;
+let factorId, current, account, pendingAction, preview, expiry, stopPresence;
 let search = '', offset = 0, rows = 0, images = 0;
 
 function el(tag,text) {
@@ -42,6 +43,8 @@ function closeAccount() {
 }
 function lockConsole(message) {
   clearTimeout(expiry);
+  stopPresence?.();
+  q('#admin-online').textContent='—';
   current=null;
   dashboard.hidden=true;
   verify.hidden=false;
@@ -115,13 +118,18 @@ function storageChart(users) {
 async function loadOverview() {
   const data=await api('overview',{search,offset});
   if(!current) return;
-  q('#metrics').replaceChildren(...[['Registered accounts',data.total],['Active in last 10 min',data.active],['Locked accounts',data.locked]].map(([label,count])=>{
+  q('#metrics').replaceChildren(...[['Registered accounts',data.total,'All current accounts'],['Recently active',data.active,'Workspace activity in the last 10 minutes'],['Locked accounts',data.locked,'Accounts with restricted access']].map(([label,count,description])=>{
     const metric=el('div');
     metric.className='metric';
-    metric.append(el('strong',count),el('span',label));
+    metric.append(el('span',label),el('strong',count),el('small',description));
     return metric;
   }));
-  const maximum=Math.max(1,...data.activity.map(day=>day.count));
+  const counts=data.activity.map(day=>day.count);
+  const maximum=Math.max(1,...counts);
+  const peak=Math.max(0,...counts);
+  const today=counts.at(-1)??0;
+  q('#activity-summary').textContent=today+' active today · '+peak+' on the busiest day';
+  q('#account-results').textContent=data.matching?('Showing '+(offset+1)+'–'+(offset+data.users.length)+' of '+data.matching+' accounts'):'No matching accounts';
   q('#chart').replaceChildren(...data.activity.map(day=>{
     const column=el('div');
     const bar=el('i');
@@ -132,8 +140,12 @@ async function loadOverview() {
   }));
   q('#users').replaceChildren(...data.users.map(user=>{
     const row=el('tr');
-    const state=user.owner?'Owner':user.deleting?'Deletion pending':user.locked?'Locked':user.email_confirmed_at?'Active':'Unverified';
-    row.append(...[user.email||user.id,state,dayTime(user.created_at),dayTime(user.last_sign_in_at),dayTime(user.last_active),size(user.database_bytes),size(user.attachment_bytes)].map(text=>el('td',text)));
+    const state=accountState(user);
+    const badge=el('span',state);
+    badge.className='status-tag '+state.toLowerCase().replaceAll(' ','-');
+    const stateCell=el('td');
+    stateCell.append(badge);
+    row.append(el('td',user.email||user.id),stateCell,...[dayTime(user.created_at),dayTime(user.last_sign_in_at),dayTime(user.last_active),size(user.database_bytes),size(user.attachment_bytes)].map(text=>el('td',text)));
     const cell=el('td');
     cell.append(button('Inspect',()=>openAccount(user)));
     row.append(cell);
@@ -149,12 +161,23 @@ async function loadOverview() {
   storageChart(data.users);
   list(q('#audit'),data.audit.map(entry=>dayTime(entry.at)+' · '+entry.action.replaceAll('_',' ')+(entry.subject?' · '+entry.subject:'')),'No admin actions yet.');
 }
+function accountState(user) {
+  return user.owner?'Owner':user.deleting?'Deletion pending':user.locked?'Locked':user.email_confirmed_at?'Verified':'Unverified';
+}
 async function openAccount(user) {
   closeAccount();
   account=user;
   rows=0;
   images=0;
   q('#detail-title').textContent=user.email||user.id;
+  q('#account-summary').replaceChildren(...[
+    ['Status',accountState(user)],['Created',dayTime(user.created_at)],['Last sign-in',dayTime(user.last_sign_in_at)],
+    ['Last active',dayTime(user.last_active)],['Database',size(user.database_bytes)],['Attachments',size(user.attachment_bytes)]
+  ].map(([label,value])=>{
+    const entry=el('div');
+    entry.append(el('dt',label),el('dd',value));
+    return entry;
+  }));
   const actions=q('#account-actions');
   if(!user.owner) {
     if(!user.deleting && user.email) actions.append(button('Send password reset',()=>openConfirm('reset')));
@@ -246,6 +269,7 @@ q('#confirm-form').onsubmit=event=>{
     } finally {q('#cancel').disabled=false;}
   },q('#confirm-status'));
 };
+q('#refresh-overview').onclick=event=>run(event.currentTarget,loadOverview);
 q('#search').onsubmit=event=>{
   event.preventDefault();
   search=event.target.elements.email.value;
@@ -282,6 +306,8 @@ q('#mfa').onsubmit=event=>{
     for(const [key,value] of Object.entries(copy)) if(q('#copy').elements.namedItem(key)) q('#copy').elements.namedItem(key).value=value;
     verify.hidden=true;
     dashboard.hidden=false;
+    stopPresence?.();
+    stopPresence=trackPresence(client,count=>{q('#admin-online').textContent=count??'—';});
     clearTimeout(expiry);
     expiry=setTimeout(()=>lockConsole('Admin access expired. Verify again to continue.'),14*60*1000);
   });

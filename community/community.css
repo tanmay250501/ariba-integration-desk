@@ -89,3 +89,14 @@ dialog::backdrop{background:#160b26a8}
  .filter{grid-template-columns:minmax(0,1fr) auto}
  .card-labels{margin-left:0}
 }
+
+.community-title{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.online-count{display:inline-flex;align-items:center;gap:9px;padding:5px 11px;border:1px solid #bce3d1;border-radius:999px;background:#edf9f2;color:#215b46;font-size:.85rem;font-weight:750;white-space:nowrap}
+.presence-dot{width:9px;height:9px;border-radius:50%;background:#228451}
+@media(prefers-reduced-motion:no-preference){
+ .presence-dot{animation:presence-blink 1.9s ease-out infinite}
+}
+@keyframes presence-blink{
+ 0%,100%{opacity:1;box-shadow:0 0 0 0 #22845175}
+ 55%{opacity:.65;box-shadow:0 0 0 5px #22845100}
+}

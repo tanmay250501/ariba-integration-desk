@@ -9,9 +9,12 @@
   <script type="module" src="/admin/admin.js"></script>
 </head>
 <body>
-  <header class="top"><a href="/">← Workspace</a><span>Owner console</span></header>
+  <header class="top">
+    <a href="/" class="brand"><img src="/favicon.png" alt="" width="32" height="32"> Integration Desk</a>
+    <div><a href="/community/">Community</a><a href="/">← Workspace</a></div>
+  </header>
   <main id="admin">
-    <h1>Owner console</h1>
+    <div class="page-title"><h1>Owner console</h1><p>Monitor activity, manage accounts, and update workspace settings.</p></div>
     <p id="status" role="status">Checking your session…</p>
     <section id="verify" class="panel" hidden>
       <h2>Verify with your authenticator</h2>
@@ -26,12 +29,20 @@
       </form>
     </section>
     <div id="console" hidden>
-      <section class="metrics" aria-label="Account totals" id="metrics"></section>
-      <section class="panel"><h2>Workspace activity</h2><p>Unique accounts active each day over the last 14 days, in UTC.</p><div id="chart" class="chart"></div></section>
-      <section class="panel">
-        <h2>Users</h2>
-        <p>Database usage estimates workspace records. Attachments are measured separately.</p>
+      <nav class="section-nav" aria-label="Owner console sections">
+        <a href="#activity">Activity</a><a href="#accounts">Accounts</a><a href="#settings">Workspace settings</a><a href="#audit-panel">Audit log</a>
+      </nav>
+      <div id="activity">
+        <section class="metrics" aria-label="Account totals">
+          <div class="metric live-metric"><span>Online now</span><strong id="admin-online">—</strong><small>Active in the last 75 seconds</small></div>
+          <div id="metrics"></div>
+        </section>
+        <section class="panel"><h2>Workspace activity</h2><p>Unique accounts active each day over the last 14 days, in UTC.</p><p id="activity-summary" class="activity-summary"></p><div id="chart" class="chart"></div></section>
+      </div>
+      <section class="panel" id="accounts">
+        <div class="section-heading"><div><h2>Accounts</h2><p>View sign-in history, account status, and storage usage.</p></div><button id="refresh-overview" type="button">Refresh</button></div>
         <form id="search"><label>Search by email<input type="search" name="email" maxlength="160"></label><button>Search</button></form>
+        <p id="account-results" class="account-results"></p>
         <div class="table-wrap"><table><thead><tr><th>Account</th><th>Status</th><th>Created</th><th>Last sign-in</th><th>Last active</th><th>Database</th><th>Attachments</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
         <div class="actions" id="paging"></div>
         <h3>Storage by account</h3>
@@ -40,6 +51,7 @@
       </section>
       <section id="detail" class="panel" hidden tabindex="-1">
         <h2 id="detail-title">Account details</h2>
+        <dl id="account-summary" class="account-summary"></dl>
         <div id="account-actions" class="actions"></div>
         <h3>Recent sign-ins</h3><ul id="logins"></ul>
         <h3>Workspace records</h3><div id="collections"></div>
@@ -47,8 +59,9 @@
         <h3>Screenshot evidence</h3><div id="attachments"></div>
         <div id="preview"></div>
       </section>
-      <section class="panel">
-        <h2>Workspace headings</h2>
+      <section class="panel" id="settings">
+        <h2>Workspace settings</h2>
+        <p>Publish the headings and labels members see in the workspace.</p>
         <form id="copy" class="copy">
           <label>Site name<input name="siteName" maxlength="100" required></label>
           <label>Sidebar brand<input name="brand" maxlength="100" required></label>
@@ -58,7 +71,7 @@
           <button type="submit">Publish headings</button>
         </form>
       </section>
-      <section class="panel"><h2>Recent admin actions</h2><ul id="audit" class="audit"></ul></section>
+      <section class="panel" id="audit-panel"><h2>Recent admin actions</h2><ul id="audit" class="audit"></ul></section>
     </div>
   </main>
   <dialog id="confirm">

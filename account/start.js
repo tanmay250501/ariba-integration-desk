@@ -1,3 +1,4 @@
+import { trackPresence } from './presence.js';
 import { readCopy,applyCopy } from './copy.js';
 import { showRecovery } from './recovery.js';
 import { showAccountGate } from './sign-in.js';
@@ -85,6 +86,7 @@ async function start() {
     await loadTracker(storage,evidence);
     document.querySelector('#community-feed-link').hidden=false;
     window.updateWorkspaceCopy?.();
+    const stopPresence=trackPresence(client);
     let checkedAt=Date.now();
     const heartbeat=async()=>{
       if(document.hidden||Date.now()-checkedAt<60000) return;
@@ -99,7 +101,10 @@ async function start() {
     document.addEventListener('visibilitychange',heartbeat);
     evidence.flushCleanup().catch(()=>window.dispatchEvent(new Event('cleanup-pending')));
     client.auth.onAuthStateChange((event,nextSession)=>{
-      if(event==='SIGNED_OUT'||(nextSession?.user.id&&nextSession.user.id!==user.id)) location.replace(location.pathname);
+      if(event==='SIGNED_OUT'||(nextSession?.user.id&&nextSession.user.id!==user.id)) {
+        stopPresence();
+        location.replace(location.pathname);
+      }
     });
   }
   const {data,error}=await client.auth.getSession();

@@ -1,3 +1,4 @@
+import { trackPresence } from '/account/presence.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm';
 import { supabaseUrl, supabaseKey } from '/account/config.js';
 
@@ -348,10 +349,18 @@ async function start() {
  activeUser=data.user.id;
  if(await read('feed',{feed:'all'})===null) throw Error('Community is unavailable for this account.');
  q('#member').hidden=false;
+ const online=q('#online-count');
+ const stopPresence=trackPresence(client,count=>{
+  online.hidden=count===null;
+  if(count!==null) q('#online-label').textContent=count+' online';
+ });
  await navigate();
  window.addEventListener('hashchange',navigate);
  client.auth.onAuthStateChange((event,session)=>{
-  if(event==='SIGNED_OUT'||(session?.user.id&&session.user.id!==activeUser)) location.replace('/community/');
+  if(event==='SIGNED_OUT'||(session?.user.id&&session.user.id!==activeUser)) {
+   stopPresence();
+   location.replace('/community/');
+  }
  });
 }
 start().catch(error=>{notice.textContent=error.message||'Community is unavailable.';});

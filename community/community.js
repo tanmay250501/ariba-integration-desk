@@ -148,15 +148,24 @@ function replyCard(post,reply) {
  if(reply.accepted_count>0) header.append(tag('First Accepted Fix','badge'));
  if(reply.cig_count>=3) header.append(tag('CIG Troubleshooter','badge'));
  const actions=actionRow();
- if(reply.kind==='answer') {
-  const vote=button('👍 '+reply.likes,async()=>{
+ if(reply.mine) {
+  const total=node('span','👍 '+reply.likes+' · Your reply','tag');
+  actions.append(total);
+ } else {
+  const vote=node('button','👍 '+reply.likes);
+  vote.type='button';
+  const reactionStatus=node('span',undefined,'hint');
+  reactionStatus.setAttribute('role','status');
+  vote.onclick=()=>busy(vote,async()=>{
    await write('like',{post:post.id,reply:reply.id,enabled:!reply.liked});
    await showThread(post.id);
-  });
+  },reactionStatus);
   vote.setAttribute('aria-pressed',String(reply.liked));
   vote.setAttribute('aria-label',(reply.liked?'Remove thumbs up':'Give thumbs up')+' ('+reply.likes+')');
-  actions.append(vote);
-  if(post.kind==='question'&&post.mine) actions.append(button(reply.pinned?'Undo accepted answer':'Accept answer',async()=>{
+  actions.append(vote,reactionStatus);
+ }
+ if(reply.kind==='answer'&&post.kind==='question'&&post.mine&&!reply.mine) {
+  actions.append(button(reply.pinned?'Undo accepted answer':'Accept answer',async()=>{
    await write('accept',{post:post.id,reply:reply.id});
    threadOffset=0;
    await showThread(post.id);

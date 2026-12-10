@@ -64,7 +64,9 @@ async function start() {
       if (logoutError) { window.alert('Could not sign out. Please try again.'); return; }
       location.replace(location.pathname);
     };
-    await loadTracker(storage,accountEvidence(client,user.id));
+    const evidence=accountEvidence(client,user.id);
+    await loadTracker(storage,evidence);
+    evidence.flushCleanup().catch(()=>window.dispatchEvent(new Event('cleanup-pending')));
     client.auth.onAuthStateChange(event=>{
       if(event==='SIGNED_OUT') location.replace(location.pathname);
     });

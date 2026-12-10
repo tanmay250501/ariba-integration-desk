@@ -128,3 +128,13 @@ function initEvidenceEvents() {
   clearGallery();
  });
 }
+
+async function cleanDeletedRecordEvidence(scope) {
+ if(window.cloudEvidence) {
+  await window.cloudEvidence.flushCleanup();
+  return;
+ }
+ const images=await listEvidence(scope);
+ await removeEvidence(images.map(image=>image.id));
+}
+window.addEventListener('cleanup-pending',()=>notify('Screenshot cleanup is pending and will retry when you sign in again.'));

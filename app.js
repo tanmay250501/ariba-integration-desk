@@ -331,7 +331,12 @@ document.addEventListener('click',async event=>{
   const message=children?'Delete this item and move its sub-items up one level?':'Delete this item?';
   if(confirm(message)) {
    const updated=records.filter(record=>record.id!==draft.id).map(record=>record.parentId===draft.id?{...record,parentId:draft.parentId||''}:record);
-   if(await saveRecords(updated)) { dialog.close(); render(); notify('Item deleted'); }
+   const scope=JSON.stringify([activeProject.id,'item',draft.id]);
+   if(await saveRecords(updated)) {
+    dialog.close(); render();
+    try { await cleanDeletedRecordEvidence(scope); notify('Item and attached images deleted'); }
+    catch { notify('Item deleted. Screenshot cleanup is pending.'); }
+   }
   }
  }
  if(button.id==='copy') {

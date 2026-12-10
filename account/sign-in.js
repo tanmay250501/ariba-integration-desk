@@ -14,6 +14,7 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
         <button class="primary" type="submit" value="signin">Sign in</button>
         <button class="secondary" type="submit" value="signup">Create account</button>
       </div>
+      <button type="submit" value="resend" formnovalidate class="textbtn">Resend confirmation email</button>
       <p role="status"></p>
     </form>
     <button type="button" class="textbtn">Open browser-saved projects to make a backup</button>
@@ -21,6 +22,8 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
   const password = gate.querySelector('[name=password]');
   const form = gate.querySelector('form');
   const status = gate.querySelector('[role=status]');
+  const authError = new URLSearchParams(location.search).get('error_code');
+  if(authError==='otp_expired') status.textContent='The email link is no longer valid. You can try signing in or request a fresh link below.';
   const signup = gate.querySelector('[value=signup]');
   const localBackup = gate.querySelector('[type=button]');
   signup.addEventListener('focus', () => { password.autocomplete = 'new-password'; });
@@ -30,11 +33,19 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const creating = event.submitter?.value === 'signup';
+    const resending = event.submitter?.value === 'resend';
+    if(resending && !form.elements.email.reportValidity()) return;
     const controls = [...form.elements, localBackup];
     const credentials = {email: form.elements.email.value.trim(), password: password.value};
     controls.forEach(control => { control.disabled = true; });
     status.textContent = creating ? 'Creating your account…' : 'Signing in…';
     try {
+      if(resending) {
+        const { error }=await client.auth.resend({type:'signup',email:credentials.email,options:{emailRedirectTo:location.origin+'/'}});
+        if(error) throw error;
+        status.textContent='If your account is awaiting confirmation, check your inbox for a fresh link.';
+        return;
+      }
       const { data, error } = creating
         ? await client.auth.signUp({...credentials,options:{emailRedirectTo:location.origin+'/'}})
         : await client.auth.signInWithPassword(credentials);

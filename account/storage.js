@@ -5,7 +5,13 @@ function requireResult({data,error}) {
 
 export async function accountStorage(client, userId) {
   const table = () => client.from('ariba_account_data');
-  const rows = requireResult(await table().select('storage_key,payload,revision'));
+  const rows=[];
+  for(let offset=0;;offset+=100) {
+    const page=requireResult(await table().select('storage_key,payload,revision')
+      .eq('owner_id',userId).order('storage_key').range(offset,offset+99));
+    rows.push(...page);
+    if(page.length<100) break;
+  }
   const values = new Map(rows.map(row => [row.storage_key,row]));
   const pending = new Set();
   async function write(key, operation) {
@@ -52,7 +58,26 @@ export function accountEvidence(client,userId) {
   const bucket = client.storage.from('ariba-account-evidence');
   const metadata = () => client.from('ariba_evidence');
   const path = id => userId + '/' + id;
+  const queue = () => client.from('ariba_evidence_cleanup');
+  let cleanup;
+  async function removeFiles(ids) {
+    requireResult(await bucket.remove(ids.map(path)));
+    requireResult(await metadata().delete().eq('owner_id',userId).in('id',ids));
+    requireResult(await queue().delete().eq('owner_id',userId).in('evidence_id',ids));
+  }
+  async function drain() {
+    for (;;) {
+      const pending=requireResult(await queue().select('evidence_id').eq('owner_id',userId).limit(100));
+      if(!pending.length) return;
+      await removeFiles(pending.map(row=>row.evidence_id));
+    }
+  }
   return {
+    flushCleanup() {
+      if(cleanup) return cleanup.then(()=>this.flushCleanup());
+      cleanup=drain().finally(()=>{ cleanup=undefined; });
+      return cleanup;
+    },
     async list(scope, projectId) {
       let query = metadata().select('id,scope,name,added').eq('owner_id',userId).order('added').order('id');
       if (scope) query = query.eq('scope',scope);
@@ -86,8 +111,10 @@ export function accountEvidence(client,userId) {
     },
     async remove(ids) {
       if (!ids.length) return;
-      requireResult(await metadata().delete().eq('owner_id',userId).in('id',ids));
-      requireResult(await bucket.remove(ids.map(path)));
+      requireResult(await queue().upsert(ids.map(evidence_id=>({owner_id:userId,evidence_id})),{
+        onConflict:'owner_id,evidence_id',ignoreDuplicates:true
+      }));
+      await this.flushCleanup();
     }
   };
 }

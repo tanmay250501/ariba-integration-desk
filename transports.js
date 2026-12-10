@@ -154,10 +154,12 @@ function initTransportEvents() {
     transportError('Remove this TR from its dependent records before deleting it.');
     return;
    }
+   const scope=JSON.stringify([activeProject.id,'transport',transportDraft.evidenceId||number]);
    if(confirm('Delete '+number+' from the Transport Requests view?')&&await saveTransports(transports.filter(item=>item.number!==number))) {
     editor.close();
     renderTransports();
-    notify('Transport deleted');
+    try { await cleanDeletedRecordEvidence(scope); notify('Transport and attached images deleted'); }
+    catch { notify('Transport deleted. Screenshot cleanup is pending.'); }
    }
   }
  });

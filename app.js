@@ -14,7 +14,7 @@ const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 document.querySelectorAll('[data-icon]').forEach(node => node.innerHTML = icon(node.dataset.icon));
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const slug = value => value.toLowerCase().replaceAll(' ','-');
-const pill = value => '<span class="pill '+slug(value)+'">'+escape(value)+'</span>';
+const pill = value => '<span class="pill '+escape(slug(value))+'">'+escape(value)+'</span>';
 const options = (values, selected) => values.map(value => '<option'+(value === selected ? ' selected' : '')+'>'+escape(value)+'</option>').join('');
 const statuses = ['Open','In progress','Blocked','Resolved','Validated','Approved'];
 const kinds = ['Issue','Validation','Sign-off'];

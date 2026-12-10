@@ -353,3 +353,16 @@ button[aria-busy="true"] { cursor:progress; }
 .navgroup-title{display:flex;align-items:center;justify-content:space-between}
 #nav .add-nav-view{display:grid;place-items:center;width:34px;min-height:32px;padding:4px;flex:none}
 #nav .add-nav-view svg{width:18px;height:18px}
+
+.project-control .project-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}
+.project-control .project-actions button{display:grid;place-items:center;min-width:0;min-height:44px;padding:4px;margin:0;border:1px solid #54406c;border-radius:8px;background:#302345}
+.project-control .project-actions button:hover,.project-control .project-actions button:focus-visible{background:#493166;border-color:#aa83d9}
+.project-control .project-actions button:focus-visible{outline:2px solid #ddbbff;outline-offset:2px}
+.project-control .project-actions svg{width:20px;height:20px;pointer-events:none}
+.project-control .project-actions #delete-project{margin:0;border-color:#734659}
+.project-control .project-actions #delete-project:hover{background:#512b41}
+@media (prefers-reduced-motion:no-preference){
+ .project-control .project-actions svg{transition:transform 150ms ease-out}
+ .project-control .project-actions button:hover svg{transform:translateY(-2px)}
+ .project-control .project-actions button:active svg{transform:scale(.85)}
+}

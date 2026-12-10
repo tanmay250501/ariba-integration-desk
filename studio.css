@@ -368,3 +368,16 @@ button[aria-busy="true"] { cursor:progress; }
  .project-control .project-actions button:hover svg{transform:translateY(-2px)}
  .project-control .project-actions button:active svg{transform:scale(.85)}
 }
+
+.project-tool-dialog{width:min(1180px,96vw);max-width:96vw}
+.tool-list>div{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:10px 0;border-top:1px solid #e5deef}
+.tool-table{margin:12px 0}
+.tool-table table{min-width:1050px}
+.tool-table th,.tool-table td{padding:6px}
+.tool-table input{min-width:66px;padding:6px}
+.tool-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.tool-difference{color:#97294b;font-weight:700}
+.tool-paste{margin:12px 0}
+.tool-paste summary{color:#6433a0;cursor:pointer}
+.tool-paste textarea{min-height:70px}
+.project-tool-dialog [role=status]:empty{display:none}

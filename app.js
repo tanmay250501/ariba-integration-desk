@@ -28,6 +28,7 @@ const storageKey = 'ariba-desk-records-v2';
 const defaults = {kind:'Issue',finding:'Pending Investigation',priority:'Medium',status:'Open',environment:'Unspecified'};
 const navGroups = [
  ['Workspace',[['Overview','home'],['My Work','clock'],['All Items','layers'],['Issue Tracker','list'],['Transport Requests','box'],['Production Readiness','check'],['Go-Live Sign-off','flag'],['Checklist Library','book'],['Resolution Summary','file']]],
+ ['Integration tools',projectToolViews.map(view=>[view,view===projectToolViews[0]?'list':'clock'])],
  ['Saved views',[['Confirmed Findings','check'],['Pending Investigation','clock'],['Sourcing','layers'],['Procurement Integration','layers']]],
  ['Environments',environments.map(env => [env,'box'])]
 ];
@@ -115,7 +116,7 @@ function viewIcon(name) {
 }
 function renderNav(view) {
  document.querySelector('#nav').innerHTML = navGroups.map(([group,links])=>{
-  const canAdd=group!=='Environments';
+  const canAdd=group==='Workspace'||group==='Saved views';
   const added=customViews().filter(entry=>entry.group===group).map(entry=>[entry.name,viewIcon(entry.name)]);
   const add=canAdd?'<button type="button" class="add-nav-view" data-add-view="'+group+'" aria-label="Add to '+group+'" title="Add to '+group+'">'+icon('plus')+'</button>':'';
   return '<div class="navgroup"><div class="navgroup-title"><span class="navlabel">'+group+'</span>'+add+'</div>'+[...links,...added].map(([label,symbol])=>'<button data-view="'+escape(label)+'"'+(view===label?' class="active" aria-current="page"':'')+'>'+icon(symbol)+escape(label)+'</button>').join('')+'</div>';
@@ -337,6 +338,7 @@ function render() {
  renderNav(view);
  const headerNew = document.querySelector('#header-new');
  const transportView = view==='Transport Requests';
+ headerNew.hidden=projectToolViews.includes(view);
  headerNew.innerHTML = icon('plus')+(transportView?' Add TR':' New item');
  if(transportView) {
   delete headerNew.dataset.new;
@@ -345,7 +347,8 @@ function render() {
   delete headerNew.dataset.trNew;
   headerNew.dataset.new=customView(view)?.kind||'Issue';
  }
- if(transportView) renderTransports();
+ if(projectToolViews.includes(view)) renderProjectTool(view);
+ else if(transportView) renderTransports();
  else if(view==='Overview') {
   main.innerHTML=overview();
   window.updateWorkspaceCopy?.();

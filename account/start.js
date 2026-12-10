@@ -24,7 +24,7 @@ async function loadTracker(storage,evidence) {
   if (ready) return;
   window.workspaceStorage=storage;
   window.cloudEvidence=evidence;
-  for (const source of ['data','projects','evidence','transports','app','assistant','backup']) {
+  for (const source of ['data','projects','evidence','transports','project-tools','app','assistant','backup']) {
     await loadScript(source+'.js');
   }
   ready=true;

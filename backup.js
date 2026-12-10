@@ -27,7 +27,7 @@ async function exportProjectBackup() {
   if(projectId!==project.id||!allowedIds[kind]?.has(id)) continue;
   attachments.push({kind,id,name:image.name,added:image.added,data:await fileData(image.file)});
  }
- const data={format:backupFormat,name:project.name,customViews:project.customViews??[],items,transports,attachments};
+ const data={format:backupFormat,name:project.name,customViews:project.customViews??[],integrationTools:getProjectTools(project),items,transports,attachments};
  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
  const link=document.createElement('a');
  link.href=url;
@@ -41,6 +41,7 @@ function validateBackup(data) {
     !Array.isArray(data.items)||!Array.isArray(data.transports)||!Array.isArray(data.attachments)) {
   throw Error('Choose a project backup exported from Ariba Integration Desk.');
  }
+ if(data.integrationTools!==undefined&&!validProjectTools(data.integrationTools)) throw Error('This backup contains invalid integration tool entries.');
  if(data.customViews!==undefined) {
   const used=new Set(builtInViews.map(slug));
   if(!Array.isArray(data.customViews)||!data.customViews.every(view=>{
@@ -88,7 +89,7 @@ async function importProjectBackup(file) {
  validateBackup(data);
  const name=data.name.trim().slice(0,80);
  const existing=projects.find(project=>project.name.trim().toLowerCase()===name.toLowerCase());
- const project={...(existing??{id:crypto.randomUUID(),name}),...(data.customViews===undefined?{}:{customViews:data.customViews})};
+ const project={...(existing??{id:crypto.randomUUID(),name}),...(data.customViews===undefined?{}:{customViews:data.customViews}),...(data.integrationTools===undefined?{}:{integrationTools:data.integrationTools})};
  if(existing&&!confirm('Replace the backed-up project content in '+existing.name+' with this backup?')) {
   backupStatus.textContent='Import cancelled.';
   return;
@@ -107,7 +108,7 @@ async function importProjectBackup(file) {
  const requestsKey=projectStorageKey(transportKey,project);
  const updated=existing?projects.map(item=>item.id===existing.id?project:item):[...projects,project];
  const entries=[[itemsKey,JSON.stringify(data.items)],[requestsKey,JSON.stringify(data.transports)]];
- if(!existing||data.customViews!==undefined) entries.push([projectListKey,JSON.stringify(updated)]);
+ if(!existing||data.customViews!==undefined||data.integrationTools!==undefined) entries.push([projectListKey,JSON.stringify(updated)]);
  const prior=entries.map(([key])=>[key,workspaceStorage.getItem(key)]);
  const pendingImages=[];
  if(images.length) {

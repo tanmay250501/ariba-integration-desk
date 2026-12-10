@@ -49,11 +49,13 @@ function validateBackup(data) {
 async function importProjectBackup(file) {
  const data=JSON.parse(await file.text());
  validateBackup(data);
- const base=data.name.trim().slice(0,70);
- let name=base;
- let count=1;
- while(projects.some(project=>project.name.toLowerCase()===name.toLowerCase())) name=base+' (import '+(++count)+')';
- const project={id:crypto.randomUUID(),name};
+ const name=data.name.trim().slice(0,80);
+ const existing=projects.find(project=>project.name.trim().toLowerCase()===name.toLowerCase());
+ const project=existing??{id:crypto.randomUUID(),name};
+ if(existing&&!confirm('Replace the tracker items and transport requests in '+existing.name+' with this backup?')) {
+  backupStatus.textContent='Import cancelled.';
+  return;
+ }
  const itemIds=new Set(data.items.map(item=>item.id));
  const transportIds=new Set(data.transports.map(item=>item.evidenceId||item.number));
  const images=[];
@@ -66,21 +68,43 @@ async function importProjectBackup(file) {
  }
  const itemsKey=projectStorageKey(storageKey,project);
  const requestsKey=projectStorageKey(transportKey,project);
- const updated=[...projects,project];
+ const updated=existing?projects:[...projects,project];
+ const entries=[[itemsKey,JSON.stringify(data.items)],[requestsKey,JSON.stringify(data.transports)]];
+ if(!existing) entries.push([projectListKey,JSON.stringify(updated)]);
+ const prior=entries.map(([key])=>[key,workspaceStorage.getItem(key)]);
+ const pendingImages=[];
+ if(images.length) {
+  const key=async image=>JSON.stringify([image.scope,image.name,image.file.type,Array.from(new Uint8Array(
+   await crypto.subtle.digest('SHA-256',await image.file.arrayBuffer())
+  ))]);
+  const known=new Set();
+  if(existing) for(const image of await listEvidence(null,project.id)) {
+   const [owner]=JSON.parse(image.scope);
+   if(owner===project.id) known.add(await key(image));
+  }
+  for(const image of images) {
+   const signature=await key(image);
+   if(known.has(signature)) continue;
+   known.add(signature);
+   pendingImages.push(image);
+  }
+ }
  try {
-  await workspaceStorage.setItem(itemsKey,JSON.stringify(data.items));
-  await workspaceStorage.setItem(requestsKey,JSON.stringify(data.transports));
-  if(images.length) await saveEvidence(images);
-  await workspaceStorage.setItem(projectListKey,JSON.stringify(updated));
+  if(pendingImages.length) await saveEvidence(pendingImages);
+  if(workspaceStorage.writeBackup) await workspaceStorage.writeBackup(entries);
+  else entries.forEach(([key,value])=>workspaceStorage.setItem(key,value));
  } catch(error) {
-  await Promise.resolve().then(()=>workspaceStorage.removeItem(itemsKey)).catch(()=>{});
-  await Promise.resolve().then(()=>workspaceStorage.removeItem(requestsKey)).catch(()=>{});
-  if(images.length) await removeEvidence(images.map(image=>image.id)).catch(()=>{});
+  if(!workspaceStorage.writeBackup) for(const [key,value] of prior) {
+   try { if(value===null) workspaceStorage.removeItem(key); else workspaceStorage.setItem(key,value); } catch {}
+  }
+  if(pendingImages.length) await removeEvidence(pendingImages.map(image=>image.id)).catch(()=>{});
   throw error;
  }
  projects=updated;
  await switchProject(project);
- backupStatus.textContent='Imported '+data.items.length+' items, '+data.transports.length+' transport requests, and '+images.length+' images into '+name+'.';
+ backupStatus.textContent=(existing?'Updated ':'Imported ')+project.name+' with '+data.items.length+' items, '+data.transports.length+' transport requests, and '+pendingImages.length+' new images.';
+ if(window.cloudEvidence) window.cloudEvidence.flushCleanup().catch(()=>window.dispatchEvent(new Event('cleanup-pending')));
+
 }
 async function runBackup(action) {
  const controls=backupDialog.querySelectorAll('button,input');

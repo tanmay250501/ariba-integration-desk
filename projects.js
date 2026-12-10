@@ -6,7 +6,11 @@ let activeProject = defaultProject;
 try {
  const savedProjects=JSON.parse(workspaceStorage.getItem(projectListKey));
  if(savedProjects?.some(project=>project.id===defaultProject.id)) projects=savedProjects;
- activeProject=projects.find(project=>project.id===(workspaceStorage.isAccount?sessionStorage:workspaceStorage).getItem(activeProjectKey))??projects[0];
+ const selected=workspaceStorage.isAccount?JSON.parse(workspaceStorage.getItem(activeProjectKey)):workspaceStorage.getItem(activeProjectKey);
+ const hasData=project=>['ariba-desk-records-v2','ariba-desk-transports-v1'].some(key=>
+  (JSON.parse(workspaceStorage.getItem(projectStorageKey(key,project)))||[]).length>0);
+ activeProject=projects.find(project=>project.id===selected)
+  ??projects.find(hasData)??projects.find(project=>project.id!==defaultProject.id)??projects[0];
 } catch {
  // The default workspace is still available when browser storage is unavailable.
 }
@@ -19,7 +23,7 @@ function renderProjects() {
 async function switchProject(project) {
  activeProject=project;
  try {
-  if(workspaceStorage.isAccount) sessionStorage.setItem(activeProjectKey,project.id);
+  if(workspaceStorage.isAccount) await workspaceStorage.setItem(activeProjectKey,JSON.stringify(project.id));
   else workspaceStorage.setItem(activeProjectKey,project.id);
  }
  catch { notify('This project selection could not be saved.'); }

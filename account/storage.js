@@ -41,6 +41,17 @@ export async function accountStorage(client, userId) {
         values.set(key,row);
       });
     },
+    async writeBackup(entries) {
+      if(entries.some(([key])=>pending.has(key))) throw Error('Another save is already in progress.');
+      const changes=entries.map(([key,value])=>({key,payload:JSON.parse(value),revision:values.get(key)?.revision??null}));
+      entries.forEach(([key])=>pending.add(key));
+      try {
+        const saved=requireResult(await client.rpc('ariba_write_backup_rows',{changes}));
+        saved.forEach(row=>values.set(row.storage_key,row));
+      } finally {
+        entries.forEach(([key])=>pending.delete(key));
+      }
+    },
     async removeItem(key) {
       return write(key,async previous => {
         if (!previous) return;

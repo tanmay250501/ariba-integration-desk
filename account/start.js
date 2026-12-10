@@ -67,8 +67,8 @@ async function start() {
     const evidence=accountEvidence(client,user.id);
     await loadTracker(storage,evidence);
     evidence.flushCleanup().catch(()=>window.dispatchEvent(new Event('cleanup-pending')));
-    client.auth.onAuthStateChange(event=>{
-      if(event==='SIGNED_OUT') location.replace(location.pathname);
+    client.auth.onAuthStateChange((event,nextSession)=>{
+      if(event==='SIGNED_OUT'||(nextSession?.user.id&&nextSession.user.id!==user.id)) location.replace(location.pathname);
     });
   }
   const {data,error}=await client.auth.getSession();

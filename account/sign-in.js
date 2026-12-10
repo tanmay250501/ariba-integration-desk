@@ -24,21 +24,22 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
   const status = gate.querySelector('[role=status]');
   const authError = new URLSearchParams(location.search).get('error_code');
   if(authError==='otp_expired') status.textContent='The email link is no longer valid. You can try signing in or request a fresh link below.';
-  const signup = gate.querySelector('[value=signup]');
   const localBackup = gate.querySelector('[type=button]');
-  signup.addEventListener('focus', () => { password.autocomplete = 'new-password'; });
-  signup.addEventListener('blur', () => { password.autocomplete = 'current-password'; });
-  signup.addEventListener('pointerdown', () => { password.autocomplete = 'new-password'; });
   localBackup.addEventListener('click', onLocalBackup);
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const creating = event.submitter?.value === 'signup';
     const resending = event.submitter?.value === 'resend';
     if(resending && !form.elements.email.reportValidity()) return;
+    if(creating && password.value.length<12) {
+      status.textContent='Use at least 12 characters for your new password.';
+      password.focus();
+      return;
+    }
     const controls = [...form.elements, localBackup];
     const credentials = {email: form.elements.email.value.trim(), password: password.value};
     controls.forEach(control => { control.disabled = true; });
-    status.textContent = creating ? 'Creating your account…' : 'Signing in…';
+    status.textContent = resending ? 'Requesting a new confirmation email…' : creating ? 'Creating your account…' : 'Signing in…';
     try {
       if(resending) {
         const { error }=await client.auth.resend({type:'signup',email:credentials.email,options:{emailRedirectTo:location.origin+'/'}});

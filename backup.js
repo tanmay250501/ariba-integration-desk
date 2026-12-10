@@ -41,10 +41,36 @@ function validateBackup(data) {
     !Array.isArray(data.items)||!Array.isArray(data.transports)||!Array.isArray(data.attachments)) {
   throw Error('Choose a project backup exported from Ariba Integration Desk.');
  }
- const validItem=item=>item&&[item.id,item.title,item.kind,item.status,item.priority].every(value=>typeof value==='string')&&
-  (item.steps===undefined||Array.isArray(item.steps))&&(item.checked===undefined||Array.isArray(item.checked));
- const validTransport=item=>item&&[item.number,item.dev,item.qas,item.prd,item.status].every(value=>typeof value==='string')&&Array.isArray(item.dependencies);
+ const isText=value=>typeof value==='string';
+ const optionalText=(record,keys)=>keys.every(key=>record[key]===undefined||isText(record[key]));
+ const validItem=item=>item&&[item.id,item.title,item.kind,item.status,item.priority].every(isText)&&
+  item.id.trim()&&item.title.trim()&&
+  optionalText(item,['parentId','scenario','platform','environment','system','owner','finding','ticket',
+   'error','message','transactions','logs','cause','configuration','confirmed','investigation','resolution',
+   'testing','evidence','next','decision','approver','date'])&&
+  (item.steps===undefined||(Array.isArray(item.steps)&&item.steps.every(isText)))&&
+  (item.checked===undefined||(Array.isArray(item.checked)&&item.checked.every(index=>
+   Number.isSafeInteger(index)&&index>=0&&index<(item.steps?.length??0))));
+ const validTransport=item=>item&&[item.number,item.dev,item.qas,item.prd,item.status].every(isText)&&
+  item.number.trim()&&optionalText(item,['evidenceId','module','area','description'])&&
+  Array.isArray(item.dependencies)&&item.dependencies.every(isText);
  if(!data.items.every(validItem)||!data.transports.every(validTransport)) throw Error('This backup contains invalid project records.');
+ const itemParents=new Map(data.items.map(item=>[item.id,item.parentId]));
+ const transportNumbers=new Set(data.transports.map(item=>item.number.trim().toUpperCase()));
+ if(itemParents.size!==data.items.length||transportNumbers.size!==data.transports.length) {
+  throw Error('This backup contains repeated item IDs or transport numbers.');
+ }
+ const checked=new Set();
+ for(const id of itemParents.keys()) {
+  const branch=new Set();
+  let current=id;
+  while(current&&itemParents.has(current)&&!checked.has(current)) {
+   if(branch.has(current)) throw Error('This backup contains a circular relationship between items.');
+   branch.add(current);
+   current=itemParents.get(current);
+  }
+  for(const visited of branch) checked.add(visited);
+ }
 }
 async function importProjectBackup(file) {
  const data=JSON.parse(await file.text());

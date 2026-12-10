@@ -83,6 +83,7 @@ async function start() {
     };
     const evidence=accountEvidence(client,user.id);
     await loadTracker(storage,evidence);
+    document.querySelector('#community-feed-link').hidden=false;
     window.updateWorkspaceCopy?.();
     let checkedAt=Date.now();
     const heartbeat=async()=>{

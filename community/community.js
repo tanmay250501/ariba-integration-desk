@@ -1,0 +1,325 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm';
+import { supabaseUrl, supabaseKey } from '/account/config.js';
+
+const client=createClient(supabaseUrl,supabaseKey,{auth:{flowType:'pkce'}});
+const q=selector=>document.querySelector(selector);
+const notice=q('#notice'), posts=q('#posts'), thread=q('#thread'), reportDialog=q('#report-dialog');
+const topics=['Sourcing','SLP','Contracts','Procurement Integration','Commerce Automation','CIG','S/4HANA','General'];
+const time=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+let activeUser, reportTarget, feedOffset=0, routeRevision=0, threadOffset=0;
+let filters={feed:'all',topic:'',search:''};
+
+function node(tag,value,style) {
+ const element=document.createElement(tag);
+ if(value!==undefined) element.textContent=value;
+ if(style) element.className=style;
+ return element;
+}
+function link(text,href) {
+ const anchor=node('a',text);
+ anchor.href=href;
+ return anchor;
+}
+function button(text,callback) {
+ const element=node('button',text);
+ element.type='button';
+ element.onclick=()=>busy(element,callback);
+ return element;
+}
+async function busy(control,callback,status=notice) {
+ control.disabled=true;
+ status.textContent='';
+ try { await callback(); }
+ catch(error) { status.textContent=error.message||'This action could not be completed.'; }
+ finally { control.disabled=false; }
+}
+async function read(mode,options={}) {
+ const {data,error}=await client.rpc('ariba_community_read',{mode,options});
+ if(error) throw error;
+ return data;
+}
+async function write(action,input={}) {
+ const {data,error}=await client.rpc('ariba_community_write',{action,input});
+ if(error) throw error;
+ return data;
+}
+function postUrl(id) { return '#post-'+id; }
+function meta(item) {
+ const row=node('div',undefined,'meta');
+ row.append(node('strong',item.author),node('time',time.format(new Date(item.created_at))));
+ return row;
+}
+function tag(text,variant='tag') { return node('span',text,variant); }
+function formFields(form){ return Object.fromEntries(new FormData(form)); }
+function card(post) {
+ const article=node('article',undefined,'entry');
+ const heading=meta(post);
+ heading.append(tag(post.topic),tag({challenge:'Challenge',question:'Question',post:'Post'}[post.kind]));
+ if(post.accepted) heading.append(tag('Answered','badge'));
+ if(post.unread) heading.append(tag('New replies','badge'));
+ article.append(heading,node('p',post.body,'body'),link(post.replies?post.replies+' '+(post.replies===1?'reply':'replies'):'Open conversation',postUrl(post.id)));
+ return article;
+}
+async function showFeed(append=false) {
+ const revision=routeRevision;
+ const data=await read('feed',{...filters,offset:append?feedOffset:0});
+ if(revision!==routeRevision) return;
+ if(!append) {
+  posts.replaceChildren();
+  feedOffset=0;
+ }
+ posts.append(...data.posts.map(card));
+ if(!append&&!data.posts.length) posts.append(node('p','No conversations match these filters.','panel'));
+ feedOffset+=data.posts.length;
+ q('#more').hidden=data.posts.length<20;
+ const label=q('#filters select[name=feed]').options[2];
+ label.textContent=data.unread?'Following ('+data.unread+' new)':'Following';
+ const nickname=q('#profile input');
+ if(!nickname.dataset.changed) nickname.value=data.nickname;
+ q('#moderation-entry').hidden=!data.moderator;
+ q('#challenge').hidden=!data.challenge;
+ if(data.challenge) {
+  q('#challenge-text').textContent=data.challenge.body;
+  q('#challenge-link').href=postUrl(data.challenge.id);
+ }
+}
+function openReport(post,reply) {
+ reportTarget={post,reply};
+ q('#report-form').reset();
+ q('#report-status').textContent='';
+ reportDialog.showModal();
+}
+function actionRow() { return node('div',undefined,'actions'); }
+function replyForm(post,parent=null) {
+ const form=node('form',undefined,'reply-form');
+ if(!parent&&post.kind!=='post') {
+  const label=node('label','Reply type');
+  const select=node('select');
+  select.name='kind';
+  select.append(new Option('Answer','answer'),new Option('Comment','comment'));
+  label.append(select);
+  form.append(label);
+ }
+ const label=node('label',parent?'Comment':post.kind==='post'?'Comment':'Your reply');
+ const body=node('textarea');
+ body.name='body';
+ body.required=true;
+ body.maxLength=800;
+ body.rows=3;
+ label.append(body);
+ const submit=node('button',parent||post.kind==='post'?'Post comment':'Post reply','accent');
+ submit.type='submit';
+ form.append(label,submit);
+ form.onsubmit=event=>{
+  event.preventDefault();
+  const fields=formFields(form);
+  busy(submit,async()=>{
+   await write('reply',{post:post.id,reply:parent,kind:fields.kind??'comment',body:fields.body});
+   if(!parent) threadOffset=0;
+   await showThread(post.id);
+   notice.textContent='Reply posted.';
+  });
+ };
+ return form;
+}
+function replyCard(post,reply) {
+ const article=node('article',undefined,'entry'+(reply.parent?' nested':'')+(reply.pinned?' accepted':''));
+ const header=meta(reply);
+ header.append(tag(reply.kind==='answer'?'Answer':'Comment'));
+ if(reply.pinned) header.append(tag('Accepted answer','badge'));
+ if(reply.accepted_count>0) header.append(tag('First Accepted Fix','badge'));
+ if(reply.cig_count>=3) header.append(tag('CIG Troubleshooter','badge'));
+ const actions=actionRow();
+ if(reply.kind==='answer') {
+  const vote=button('👍 '+reply.likes,async()=>{
+   await write('like',{post:post.id,reply:reply.id,enabled:!reply.liked});
+   await showThread(post.id);
+  });
+  vote.setAttribute('aria-pressed',String(reply.liked));
+  vote.setAttribute('aria-label',(reply.liked?'Remove thumbs up':'Give thumbs up')+' ('+reply.likes+')');
+  actions.append(vote);
+  if(post.kind==='question'&&post.mine) actions.append(button(reply.pinned?'Undo accepted answer':'Accept answer',async()=>{
+   await write('accept',{post:post.id,reply:reply.id});
+   threadOffset=0;
+   await showThread(post.id);
+  }));
+ }
+ actions.append(button('Report',()=>openReport(post.id,reply.id)));
+ article.append(header,node('p',reply.body,'body'),actions);
+ if(!reply.parent) {
+  const detail=node('details');
+  detail.append(node('summary','Add a comment'),replyForm(post,reply.id));
+  article.append(detail);
+ }
+ return article;
+}
+async function showThread(id) {
+ const revision=routeRevision;
+ const post=await read('thread',{post:id,offset:threadOffset});
+ if(revision!==routeRevision) return;
+ thread.replaceChildren(link('← Back to feed','#feed'));
+ if(!post) {
+  thread.append(node('p','This conversation is unavailable.','panel'));
+  return;
+ }
+ const article=node('article',undefined,'entry');
+ const header=meta(post);
+ header.append(tag(post.topic));
+ article.append(header,node('p',post.body,'body'));
+ if(post.screenshot) {
+  const image=node('img');
+  image.src=post.screenshot;
+  image.alt='Screenshot shared by the post author';
+  article.append(image);
+ }
+ const actions=actionRow();
+ actions.append(button(post.following?'Unfollow':'Follow thread',async()=>{
+  await write('follow',{post:id,enabled:!post.following});
+  await showThread(id);
+ }));
+ actions.append(button('Report',()=>openReport(id)));
+ article.append(actions);
+ if(post.walkthrough) {
+  const walkthrough=node('details');
+  walkthrough.append(node('summary','Reveal walkthrough'),node('p',post.walkthrough));
+  article.append(walkthrough);
+ }
+ const composer=node('section',undefined,'panel');
+ composer.append(node('h2',post.kind==='post'?'Join the conversation':'Share your reasoning'),replyForm(post));
+ thread.append(article,composer,node('h2','Replies'));
+ if(!post.replies.length) thread.append(node('p','No replies on this page.'));
+ const top=post.replies.filter(reply=>!reply.parent);
+ const comments=post.replies.filter(reply=>reply.parent);
+ const currentParents=new Set(top.map(reply=>reply.id));
+ for(const reply of top) {
+  thread.append(replyCard(post,reply));
+  for(const comment of comments.filter(item=>item.parent===reply.id)) thread.append(replyCard(post,comment));
+ }
+ for(const comment of comments.filter(item=>!currentParents.has(item.parent))) {
+  const card=replyCard(post,comment);
+  card.prepend(node('small','Comment on an earlier reply','hint'));
+  thread.append(card);
+ }
+ const paging=actionRow();
+ if(threadOffset) paging.append(button('Previous replies',()=>{threadOffset-=40;return showThread(id);}));
+ if(post.replies.length===40) paging.append(button('More replies',()=>{threadOffset+=40;return showThread(id);}));
+ thread.append(paging);
+}
+async function showReports() {
+ const revision=routeRevision;
+ const reports=await read('reports');
+ if(revision!==routeRevision) return;
+ const list=q('#reports-list');
+ list.replaceChildren();
+ if(!reports.length) list.append(node('p','No reports to review.'));
+ for(const report of reports) {
+  const card=node('article',undefined,'entry');
+  const actions=actionRow();
+  actions.append(button('Dismiss',async()=>{
+   await write('dismiss_report',{id:report.id});
+   await showReports();
+  }),button('Hide content',async()=>{
+   if(!confirm('Hide this reported content from the community?')) return;
+   await write('hide_reported',{id:report.id});
+   await showReports();
+  }));
+  card.append(node('h3',report.reason+' · '+report.topic),node('p',report.body,'body'),actions);
+  list.append(card);
+ }
+}
+async function navigate() {
+ routeRevision++;
+ threadOffset=0;
+ const current=location.hash.slice(1);
+ const id=current.startsWith('post-')?current.slice(5):'';
+ const reportMode=current==='reports';
+ thread.hidden=!uuid.test(id);
+ q('#reports').hidden=!reportMode;
+ q('#feed-layout').hidden=!thread.hidden||reportMode;
+ notice.textContent='';
+ try {
+  if(reportMode) {
+   q('#reports-list').replaceChildren();
+   await showReports();
+  } else if(!thread.hidden) {
+   thread.replaceChildren(node('p','Loading conversation…'));
+   await showThread(id);
+  } else await showFeed();
+ } catch(error) { notice.textContent=error.message||'Community could not load.'; }
+}
+
+async function screenshotData(file) {
+ if(!file?.size) return undefined;
+ if(file.size>12*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error('Choose a PNG, JPEG, or WebP image under 12 MB.');
+ const image=await createImageBitmap(file);
+ try {
+  const canvas=document.createElement('canvas');
+  let scale=Math.min(1,1280/Math.max(image.width,image.height));
+  for(let attempt=0;attempt<4;attempt++) {
+   canvas.width=Math.max(1,Math.round(image.width*scale));
+   canvas.height=Math.max(1,Math.round(image.height*scale));
+   canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+   const data=canvas.toDataURL('image/webp',.79);
+   if(data.startsWith('data:image/webp;base64,UklGR')&&data.length<=180000) return data;
+   scale*=.7;
+  }
+  throw Error('This screenshot could not be resized. Try a smaller image.');
+ } finally { image.close(); }
+}
+q('#compose select[name=topic]').append(...topics.map(topic=>new Option(topic,topic)));
+q('#filters select[name=topic]').append(new Option('All topics',''),...topics.map(topic=>new Option(topic,topic)));
+q('#compose').onsubmit=event=>{
+ event.preventDefault();
+ const form=event.target;
+ const fields=formFields(form);
+ busy(event.submitter,async()=>{
+  fields.screenshot=await screenshotData(fields.screenshot);
+  const saved=await write('post',fields);
+  form.reset();
+  location.hash=postUrl(saved.id);
+ });
+};
+q('#filters').onsubmit=event=>{
+ event.preventDefault();
+ filters=formFields(event.target);
+ busy(event.submitter,()=>showFeed());
+};
+q('#more').onclick=()=>busy(q('#more'),()=>showFeed(true));
+q('#profile input').oninput=event=>{event.target.dataset.changed='yes';};
+q('#profile').onsubmit=event=>{
+ event.preventDefault();
+ busy(event.submitter,async()=>{
+  await write('nickname',formFields(event.target));
+  delete q('#profile input').dataset.changed;
+  await showFeed();
+  notice.textContent='Display name saved.';
+ });
+};
+q('#reports-button').onclick=()=>{location.hash='reports';};
+q('#report-cancel').onclick=()=>reportDialog.close();
+q('#report-form').onsubmit=event=>{
+ event.preventDefault();
+ busy(event.submitter,async()=>{
+  await write('report',{...reportTarget,...formFields(event.target)});
+  reportDialog.close();
+  notice.textContent='Report submitted for review.';
+ },q('#report-status'));
+};
+async function start() {
+ const {data,error}=await client.auth.getUser();
+ if(error||!data.user) {
+  notice.textContent='';
+  q('#signed-out').hidden=false;
+  return;
+ }
+ activeUser=data.user.id;
+ if(await read('feed',{feed:'all'})===null) throw Error('Community is unavailable for this account.');
+ q('#member').hidden=false;
+ await navigate();
+ window.addEventListener('hashchange',navigate);
+ client.auth.onAuthStateChange((event,session)=>{
+  if(event==='SIGNED_OUT'||(session?.user.id&&session.user.id!==activeUser)) location.replace('/community/');
+ });
+}
+start().catch(error=>{notice.textContent=error.message||'Community is unavailable.';});

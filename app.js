@@ -157,7 +157,7 @@ function overview() {
   return '<div class="env"><div class="envlabel"><strong>'+env+'</strong><span>'+issues+' open '+(issues===1?'issue':'issues')+' · '+completed+'/'+group.length+' complete</span></div><div class="track"><i style="width:'+(group.length ? 100*completed/group.length : 0)+'%"></i></div></div>';
  }).join('');
  const queue = records.filter(openIssues).slice().sort((a,b)=>priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
- return '<section class="hero"><div class="hero-content"><p class="eyebrow">SAP Ariba Operations</p><h1>Integration<br>workspace<span class="hero-period">.</span></h1><p>Manage integration issues, transport requests, and go-live readiness for '+escape(activeProject.name)+'.</p><div class="hero-actions"><button class="secondary" data-view="Production Readiness">'+icon('check')+' Review readiness</button><button class="secondary hero-quiet" data-view="Transport Requests">'+icon('box')+' View transports</button></div></div></section>'+
+ return '<section class="hero"><div class="hero-instrument" aria-hidden="true"><span class="hero-signal"></span><span class="hero-marker"></span><span class="hero-marker"></span><span class="hero-marker"></span></div><div class="hero-content"><p class="eyebrow">SAP Ariba Operations</p><h1>Integration<br>workspace<span class="hero-period">.</span></h1><p>Manage integration issues, transport requests, and go-live readiness for '+escape(activeProject.name)+'.</p><div class="hero-actions"><button class="secondary" data-view="Production Readiness">'+icon('check')+' Review readiness</button><button class="secondary hero-quiet" data-view="Transport Requests">'+icon('box')+' View transports</button></div></div></section>'+
  openPointsChart()+
  '<div class="dashboard-heading"><h2>Workspace activity</h2></div><section class="metrics" aria-label="Workspace metrics">'+metrics.map(([label,view,count,symbol])=>'<button class="metric" data-view="'+view+'"><span>'+icon(symbol)+'</span><strong>'+count+'</strong><small>'+label+'</small></button>').join('')+'</section>'+
  '<div class="grid overview-grid"><section class="panel"><div class="panelhead"><h2>Open issue queue</h2><button class="textbtn" data-view="Issue Tracker">View tracker</button></div>'+(queue.slice(0,5).map(queueRow).join('')||'<div class="queue-empty"><span>'+icon('check')+'</span><strong>No open issues</strong><button class="textbtn" data-new="Issue">Add an issue</button></div>')+'</section>'+
@@ -214,6 +214,28 @@ function summaryText(scope) {
 function summaryPage() {
  return pageHeading('Resolution Summary')+'<section class="panel"><div class="filterbar"><select id="summary-scope" aria-label="Summary scope">'+options(['All items','Completed items','Confirmed Findings','Pending Investigation',...environments,'Production Readiness','Go-Live Sign-off'])+'</select><button class="secondary" id="copy">Copy summary</button><button class="secondary" id="download">Download summary</button></div><label>Handover text<textarea id="summary-text" class="summary" readonly>'+escape(summaryText('All items'))+'</textarea></label></section>';
 }
+let dashboardMotionScheduled=false;
+function scheduleDashboardMotion() {
+ const connection=navigator.connection;
+ if(dashboardMotionScheduled||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches||
+    connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType)) return;
+ dashboardMotionScheduled=true;
+ const run=async()=>{
+  const hero=main.querySelector('.hero');
+  if(!hero||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches) {
+   dashboardMotionScheduled=false;
+   return;
+  }
+  try {
+   const {playDashboardMotion}=await import('./dashboard-motion.js');
+   playDashboardMotion(hero);
+  } catch { /* The dashboard remains usable if the animation module fails. */ }
+ };
+ requestAnimationFrame(()=>{
+  if('requestIdleCallback' in window) requestIdleCallback(run);
+  else setTimeout(run,180);
+ });
+}
 function render() {
  const view=currentView();
  renderNav(view);
@@ -228,7 +250,10 @@ function render() {
   headerNew.dataset.new='Issue';
  }
  if(transportView) renderTransports();
- else if(view==='Overview') main.innerHTML=overview();
+ else if(view==='Overview') {
+  main.innerHTML=overview();
+  scheduleDashboardMotion();
+ }
  else if(view==='Checklist Library') main.innerHTML=library();
  else if(view==='Resolution Summary') main.innerHTML=summaryPage();
  else {

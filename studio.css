@@ -200,3 +200,56 @@ button[aria-busy="true"] { cursor:progress; }
 }
 @keyframes desk-orbit { to { transform:rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .button-orbit { animation:none; } }
+
+/* Short, compositor-friendly motion for the workspace. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-content { animation: desk-reveal 420ms cubic-bezier(.18,.75,.23,1) both; }
+  .points-segment, .track i {
+    transform-origin: left center;
+    animation: desk-signal 440ms cubic-bezier(.15,.72,.3,1) both;
+  }
+  .assistant-panel:not([hidden]), dialog[open] {
+    animation: desk-reveal 180ms ease-out both;
+  }
+  .assistant-toggle svg { transition: transform 200ms ease-out; }
+  .assistant-toggle[aria-expanded="true"] svg { transform: rotate(45deg) scale(.85); }
+  .primary, .secondary, .iconbtn, .metric, nav button {
+    transition: transform 150ms ease-out;
+  }
+  .primary:active:not(:disabled), .secondary:active:not(:disabled),
+  .iconbtn:active:not(:disabled), nav button:active { transform: scale(.97); }
+  .button-orbit {
+    border-block-color: transparent;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button.metric:hover { transform: translateY(-2px); }
+    nav button:hover { transform: translateX(2px); }
+  }
+}
+@keyframes desk-reveal {
+  from { opacity: .65; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes desk-signal {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.hero-instrument {
+  position:absolute; inset:15px 15px 15px 47%; overflow:hidden; pointer-events:none;
+}
+.hero-signal {
+  position:absolute; inset:0; opacity:0;
+  background:linear-gradient(105deg,transparent 45%,#a9a4ff19 49%,#e8e3ff80 50%,transparent 52%);
+}
+.hero-marker {
+  position:absolute; width:23px; height:23px; border:1px solid #d5ccff;
+  opacity:.28; border-radius:50%; display:grid; place-items:center;
+}
+.hero-marker::after {
+  content:""; width:3px; height:3px; border-radius:50%; background:#e9e2ff;
+}
+.hero-marker:nth-of-type(2) { top:19%; right:28%; }
+.hero-marker:nth-of-type(3) { top:48%; right:11%; }
+.hero-marker:nth-of-type(4) { bottom:17%; right:47%; }
+@media(max-width:550px) { .hero-instrument { inset-inline-start:65%; } }

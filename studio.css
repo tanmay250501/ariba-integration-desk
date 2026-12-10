@@ -339,3 +339,9 @@ button[aria-busy="true"] { cursor:progress; }
   .startup-orbit span { animation:desk-orbit 1.5s linear infinite; }
   .startup-orbit span:nth-child(2) { animation-duration:2s; animation-direction:reverse; }
 }
+.project-control #delete-project { color:#ffc2c5; margin-top:3px; }
+.project-control #delete-project:hover { color:#ffe1e3; }
+.project-delete-submit { background:#a32c42; border-color:#a32c42; }
+.project-delete-submit:hover:not(:disabled) { background:#862135; border-color:#862135; }
+.project-delete-submit:disabled { opacity:.55; cursor:not-allowed; }
+#delete-project-warning { margin:0; }

@@ -52,6 +52,23 @@ export async function accountStorage(client, userId) {
         entries.forEach(([key])=>pending.delete(key));
       }
     },
+    async deleteProject(projectId,itemsKey,requestsKey) {
+      const listKey='ariba-desk-projects-v1';
+      const selectionKey='ariba-desk-active-project';
+      const keys=[listKey,selectionKey,itemsKey,requestsKey];
+      if(keys.some(key=>pending.has(key))) throw Error('A project save is already in progress.');
+      keys.forEach(key=>pending.add(key));
+      try {
+        const list=requireResult(await client.rpc('ariba_delete_project',{
+          target_id:projectId,expected_revision:values.get(listKey)?.revision??null
+        }).single());
+        values.set(listKey,list);
+        values.delete(itemsKey);
+        values.delete(requestsKey);
+        if(values.get(selectionKey)?.payload===projectId) values.delete(selectionKey);
+        return list.payload;
+      } finally { keys.forEach(key=>pending.delete(key)); }
+    },
     async removeItem(key) {
       return write(key,async previous => {
         if (!previous) return;

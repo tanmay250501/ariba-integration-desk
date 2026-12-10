@@ -55,12 +55,17 @@ function calculateLine(side,currency) {
  return Math.round(Math.abs(raw)+Number.EPSILON*Math.abs(raw))*Math.sign(raw)/scale;
 }
 function comparisonLineMarkup(line={ref:'',ariba:{},sap:{}}) {
- const cells=['ariba','sap'].map(side=>comparisonFields.map(([key,label])=>{
-  const accessible=(side==='ariba'?'SAP Ariba ':'S/4HANA ')+label;
-  return '<td><input type="text" inputmode="decimal" maxlength="32" data-side="'+side+'" name="'+key+'" aria-label="'+accessible+'" value="'+escape(line[side][key])+'"></td>';
- }).join('')+'<td data-side-total="'+side+'">—</td>').join('');
- return '<tr><td><input type="text" name="ref" maxlength="100" aria-label="Line reference" value="'+escape(line.ref)+'"></td>'+cells+
- '<td class="comparison-delta">—</td><td><button type="button" class="secondary" data-tool-remove-line aria-label="Remove line">×</button></td></tr>';
+ const cells=['ariba','sap'].map(side=>{
+  const system=side==='ariba'?'SAP Ariba':'S/4HANA';
+  const group='<td class="tool-mobile-group">'+system+'</td>';
+  const fields=comparisonFields.map(([key,label])=>
+   '<td><label class="tool-line-field"><span class="tool-mobile-label" aria-hidden="true">'+label+'</span>'+
+   '<input type="text" inputmode="decimal" maxlength="32" data-side="'+side+'" name="'+key+'" aria-label="'+system+' '+label+'" value="'+escape(line[side][key])+'"></label></td>').join('');
+  return group+fields+'<td class="tool-line-total"><span class="tool-mobile-label" aria-hidden="true">Total</span><span data-side-total="'+side+'">—</span></td>';
+ }).join('');
+ return '<tr><td class="tool-reference"><label class="tool-line-field"><span class="tool-mobile-label" aria-hidden="true">Line reference</span><input type="text" name="ref" maxlength="100" aria-label="Line reference" value="'+escape(line.ref)+'"></label></td>'+cells+
+ '<td class="tool-delta"><span class="tool-mobile-label" aria-hidden="true">Difference (S/4HANA − SAP Ariba)</span><span class="comparison-delta">—</span></td>'+
+ '<td class="tool-remove"><button type="button" class="secondary" data-tool-remove-line aria-label="Remove line"><span aria-hidden="true">×</span><span class="tool-mobile-label" aria-hidden="true">Remove line</span></button></td></tr>';
 }
 function comparisonForm(entry={}) {
  return toolInput('title','Comparison name',entry.title,'required maxlength="120"')+

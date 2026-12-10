@@ -381,3 +381,54 @@ button[aria-busy="true"] { cursor:progress; }
 .tool-paste summary{color:#6433a0;cursor:pointer}
 .tool-paste textarea{min-height:70px}
 .project-tool-dialog [role=status]:empty{display:none}
+
+.project-tool-dialog .formbody{grid-template-columns:repeat(2,minmax(0,1fr))}
+.project-tool-dialog .formbody>*{min-width:0}
+.project-tool-dialog .tool-table{max-width:100%;overflow-x:auto}
+.tool-mobile-label,.tool-mobile-group{display:none}
+.tool-line-field{margin:0;min-width:0}
+@media (max-width:760px){
+ .project-tool-dialog{
+  width:calc(100% - 16px);
+  max-width:calc(100% - 16px);
+  max-height:calc(100vh - 16px);
+  max-height:calc(100dvh - 16px);
+  overflow:hidden;
+ }
+ .project-tool-dialog form{
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  max-height:inherit;
+ }
+ .project-tool-dialog .formbody{
+  grid-template-columns:minmax(0,1fr);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding:12px;
+ }
+ .project-tool-dialog :is(input,select,textarea){font-size:16px;min-height:44px;min-width:0}
+ .project-tool-dialog :is(.formtop,.formbottom){padding:10px 12px}
+ .project-tool-dialog .formtop h2{font-size:clamp(1.1rem,5vw,1.4rem)}
+ .project-tool-dialog .formbottom button{min-height:44px}
+ .project-tool-dialog .tool-table{overflow:visible}
+ .project-tool-dialog .tool-table :is(table,tbody){display:block;width:100%;min-width:0}
+ .project-tool-dialog .tool-table thead{display:none}
+ .project-tool-dialog .tool-table tr{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px 10px;
+  border:1px solid #e1d8ee;
+  border-radius:12px;
+  background:#fcfaff;
+  margin:0 0 12px;
+  padding:11px;
+ }
+ .project-tool-dialog .tool-table td{display:block;min-width:0;padding:0;border:0;white-space:normal}
+ .project-tool-dialog .tool-table :is(.tool-reference,.tool-mobile-group,.tool-delta,.tool-remove){grid-column:1/-1}
+ .project-tool-dialog .tool-mobile-label{display:block;color:#51435f;font-size:.8rem;font-weight:650}
+ .project-tool-dialog .tool-mobile-group{border-top:1px solid #e1d8ee;padding-top:7px;font-weight:750}
+ .project-tool-dialog .tool-line-total{display:grid!important;align-content:end;gap:3px;font-weight:700;overflow-wrap:anywhere}
+ .project-tool-dialog .tool-delta{padding:7px 0;border-top:1px solid #e1d8ee;overflow-wrap:anywhere}
+ .project-tool-dialog .tool-remove button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+ .project-tool-dialog #comparison-result{min-width:0;overflow-wrap:anywhere}
+}

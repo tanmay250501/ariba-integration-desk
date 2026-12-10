@@ -129,7 +129,7 @@ async function submitTransport(event) {
  if((['Scheduled','Imported'].includes(record.prd)||['Ready for PRD','Moved to PRD'].includes(record.status))&&waiting.length) {
   return transportError('Import these prerequisite TRs into PRD first: '+waiting.join(', ')+'.');
  }
- if(await saveTransports(updated)) {
+ if(await withButtonWait(event.submitter,()=>saveTransports(updated))) {
   document.querySelector('#transport-editor').close();
   renderTransports();
   notify('Transport saved');
@@ -155,7 +155,7 @@ function initTransportEvents() {
     return;
    }
    const scope=JSON.stringify([activeProject.id,'transport',transportDraft.evidenceId||number]);
-   if(confirm('Delete '+number+' from the Transport Requests view?')&&await saveTransports(transports.filter(item=>item.number!==number))) {
+   if(confirm('Delete '+number+' from the Transport Requests view?')&&await withButtonWait(button,()=>saveTransports(transports.filter(item=>item.number!==number)))) {
     editor.close();
     renderTransports();
     try { await cleanDeletedRecordEvidence(scope); notify('Transport and attached images deleted'); }

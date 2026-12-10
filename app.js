@@ -302,7 +302,7 @@ form.addEventListener('submit',async event=>{
  saved.id ||= 'AR-'+crypto.randomUUID().slice(0,8).toUpperCase();
  saved.updatedAt=new Date().toISOString();
  const updated=draft.id?records.map(record=>record.id===saved.id?saved:record):[...records,saved];
- if(await saveRecords(updated)) {
+ if(await withButtonWait(event.submitter,()=>saveRecords(updated))) {
   dialog.close();
   if(currentView()==='Overview'||!matchView(saved,currentView())) go('All Items');
   else render();
@@ -332,11 +332,12 @@ document.addEventListener('click',async event=>{
   if(confirm(message)) {
    const updated=records.filter(record=>record.id!==draft.id).map(record=>record.parentId===draft.id?{...record,parentId:draft.parentId||''}:record);
    const scope=JSON.stringify([activeProject.id,'item',draft.id]);
-   if(await saveRecords(updated)) {
+   await withButtonWait(button,async()=>{
+    if(!await saveRecords(updated)) return;
     dialog.close(); render();
     try { await cleanDeletedRecordEvidence(scope); notify('Item and attached images deleted'); }
     catch { notify('Item deleted. Screenshot cleanup is pending.'); }
-   }
+   });
   }
  }
  if(button.id==='copy') {

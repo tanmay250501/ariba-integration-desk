@@ -36,24 +36,27 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
       password.focus();
       return;
     }
-    const controls = [...form.elements, localBackup];
+    const controls = [...form.elements, localBackup].filter(control=>control!==event.submitter);
     const credentials = {email: form.elements.email.value.trim(), password: password.value};
     controls.forEach(control => { control.disabled = true; });
     status.textContent = resending ? 'Requesting a new confirmation email…' : creating ? 'Creating your account…' : 'Signing in…';
     try {
       if(resending) {
-        const { error }=await client.auth.resend({type:'signup',email:credentials.email,options:{emailRedirectTo:location.origin+'/'}});
+        const { error }=await withButtonWait(event.submitter,()=>client.auth.resend({type:'signup',email:credentials.email,options:{emailRedirectTo:location.origin+'/'}}));
         if(error) throw error;
         status.textContent='If your account is awaiting confirmation, check your inbox for a fresh link.';
         return;
       }
-      const { data, error } = creating
-        ? await client.auth.signUp({...credentials,options:{emailRedirectTo:location.origin+'/'}})
-        : await client.auth.signInWithPassword(credentials);
+      const { data, error } = await withButtonWait(event.submitter,async()=>{
+        const result=creating
+          ? await client.auth.signUp({...credentials,options:{emailRedirectTo:location.origin+'/'}})
+          : await client.auth.signInWithPassword(credentials);
+        if(result.data?.session) await onAuthenticated(result.data.session);
+        return result;
+      });
       if (error) throw error;
       password.value = '';
-      if (data.session) await onAuthenticated(data.session);
-      else status.textContent = 'Check your email to confirm your account, then sign in.';
+      if (!data.session) status.textContent = 'Check your email to confirm your account, then sign in.';
     } catch (error) {
       status.textContent = error.message || 'Unable to sign in. Try again.';
     } finally {

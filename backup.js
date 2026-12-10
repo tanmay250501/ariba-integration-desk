@@ -146,7 +146,7 @@ document.querySelector('#open-backup').addEventListener('click',()=>{
  backupDialog.showModal();
 });
 document.querySelector('#close-backup').addEventListener('click',()=>backupDialog.close());
-document.querySelector('#export-backup').addEventListener('click',()=>runBackup(exportProjectBackup));
+document.querySelector('#export-backup').addEventListener('click',event=>withButtonWait(event.currentTarget,()=>runBackup(exportProjectBackup)));
 backupFile.addEventListener('change',()=>{
  const file=backupFile.files[0];
  backupFile.value='';

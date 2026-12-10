@@ -63,7 +63,7 @@ function initProjectEvents() {
   }
   const project={id,name};
   const updated=renaming?projects.map(item=>item.id===id?project:item):[...projects,project];
-  try { await workspaceStorage.setItem(projectListKey,JSON.stringify(updated)); }
+  try { await withButtonWait(event.submitter,()=>workspaceStorage.setItem(projectListKey,JSON.stringify(updated))); }
   catch(failure) {
    error.textContent=failure.message||'The project could not be saved.';
    error.hidden=false;

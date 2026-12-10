@@ -187,3 +187,16 @@ dialog::backdrop { background:#171127a8; }
 .account-gate { max-width:520px; margin:10vh auto; padding:24px; }
 #account-identity { overflow-wrap:anywhere; }
 #account-exit { background:none; border:0; color:#d3baff; padding:6px 0; }
+button[aria-busy="true"] { cursor:progress; }
+.button-orbit {
+  display:inline-grid; place-items:center; flex:none; vertical-align:middle;
+  inline-size:1em; block-size:1em; border:1px solid currentColor;
+  border-radius:50%; opacity:.9; animation:desk-orbit 900ms linear infinite;
+}
+.button-orbit::after {
+  content:""; inline-size:.25em; block-size:.25em; border-radius:50%;
+  background:currentColor; box-shadow:0 0 .36em currentColor;
+  transform:translateY(-.5em);
+}
+@keyframes desk-orbit { to { transform:rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .button-orbit { animation:none; } }

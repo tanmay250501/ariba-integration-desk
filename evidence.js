@@ -31,6 +31,18 @@ async function evidenceTransaction(mode,operation) {
   transaction.onabort=()=>reject(transaction.error);
  });
 }
+function listEvidence(scope,projectId) {
+ if(window.cloudEvidence) return window.cloudEvidence.list(scope,projectId);
+ return evidenceTransaction('readonly',store=>scope?store.index('scope').getAll(scope):store.getAll());
+}
+function saveEvidence(images) {
+ if(window.cloudEvidence) return window.cloudEvidence.add(images);
+ return evidenceTransaction('readwrite',store=>{ images.forEach(image=>store.add(image)); });
+}
+function removeEvidence(ids) {
+ if(window.cloudEvidence) return window.cloudEvidence.remove(ids);
+ return evidenceTransaction('readwrite',store=>{ ids.forEach(id=>store.delete(id)); });
+}
 function clearGallery() {
  galleryUrls.forEach(url=>URL.revokeObjectURL(url));
  galleryUrls=[];
@@ -40,7 +52,7 @@ function imageStatus(message) {
  document.querySelector('#image-status').textContent=message;
 }
 async function renderEvidence(scope) {
- const images=await evidenceTransaction('readonly',store=>store.index('scope').getAll(scope));
+ const images=await listEvidence(scope);
  if(evidenceScope!==scope) return;
  clearGallery();
  const gallery=document.querySelector('#image-gallery');
@@ -66,14 +78,12 @@ async function addEvidence(files) {
   return;
  }
  try {
-  await evidenceTransaction('readwrite',store=>{
-   valid.forEach(file=>store.add({id:crypto.randomUUID(),scope,file,name:file.name||'Pasted screenshot',added:Date.now()}));
-  });
+  await saveEvidence(valid.map(file=>({id:crypto.randomUUID(),scope,file,name:file.name||'Pasted screenshot',added:Date.now()})));
   if(evidenceScope!==scope) return;
   await renderEvidence(scope);
   imageStatus(valid.length===files.length?'Images saved.':'Supported images saved. Unsupported files or images over 15 MB were skipped.');
  } catch {
-  if(evidenceScope===scope) imageStatus('Images could not be saved. Check available browser storage.');
+  if(evidenceScope===scope) imageStatus('Images could not be saved. Try again.');
  }
 }
 function initEvidenceEvents() {
@@ -96,7 +106,7 @@ function initEvidenceEvents() {
   if(button.dataset.removeImage&&confirm('Remove this image attachment?')) {
    const scope=evidenceScope;
    try {
-    await evidenceTransaction('readwrite',store=>store.delete(button.dataset.removeImage));
+    await removeEvidence([button.dataset.removeImage]);
     await renderEvidence(scope);
     if(evidenceScope===scope) imageStatus('Image removed.');
    } catch { if(evidenceScope===scope) imageStatus('The image could not be removed.'); }

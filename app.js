@@ -44,7 +44,7 @@ let readFailed = false;
 function readRecords() {
  readFailed=false;
  try {
-  const saved = localStorage.getItem(projectStorageKey(storageKey));
+  const saved = workspaceStorage.getItem(projectStorageKey(storageKey));
   return saved ? JSON.parse(saved) : [];
  } catch {
   readFailed = true;
@@ -62,13 +62,14 @@ function notify(message) {
  clearTimeout(toastTimer);
  toastTimer = setTimeout(()=>toast.textContent='',4200);
 }
-function saveRecords(updated) {
+async function saveRecords(updated) {
  if (readFailed) { notify('Saved records could not be loaded. Changes were not written.'); return false; }
  try {
-  localStorage.setItem(projectStorageKey(storageKey), JSON.stringify(updated));
+  await workspaceStorage.setItem(projectStorageKey(storageKey), JSON.stringify(updated));
   records = updated;
   return true;
- } catch {
+ } catch(error) {
+  if(workspaceStorage.isAccount) { notify(error.message); return false; }
   notify('Browser storage is unavailable or full. Changes were not saved.');
   return false;
  }
@@ -161,7 +162,7 @@ function overview() {
  '<div class="dashboard-heading"><h2>Workspace activity</h2></div><section class="metrics" aria-label="Workspace metrics">'+metrics.map(([label,view,count,symbol])=>'<button class="metric" data-view="'+view+'"><span>'+icon(symbol)+'</span><strong>'+count+'</strong><small>'+label+'</small></button>').join('')+'</section>'+
  '<div class="grid overview-grid"><section class="panel"><div class="panelhead"><h2>Open issue queue</h2><button class="textbtn" data-view="Issue Tracker">View tracker</button></div>'+(queue.slice(0,5).map(queueRow).join('')||'<div class="queue-empty"><span>'+icon('check')+'</span><strong>No open issues</strong><button class="textbtn" data-new="Issue">Add an issue</button></div>')+'</section>'+
  '<div class="stack"><section class="panel"><div class="panelhead"><h2>Environment comparison</h2></div>'+comparison+'</section><section class="panel"><div class="panelhead"><h2>Resolution summary</h2></div><p>Prepare a handover with confirmed findings, fixes, evidence, and next actions.</p><button class="textbtn" data-view="Resolution Summary">Open summary</button></section></div></div>'+
- '<p class="footnote">Changes are saved in this browser.</p>';
+ '<p class="footnote">'+(workspaceStorage.isAccount?'Changes are saved to your account.':'Changes are saved in this browser.')+'</p>';
 }
 function matchView(record,view) {
  const pointView=pointViews.get(view);
@@ -281,7 +282,7 @@ function newRecord(kind, template) {
  const scenario=kind==='Sign-off'?'Go-Live Sign-off':scenarios.includes(view)?view:kind==='Validation'?'Production Readiness':'Sourcing';
  editRecord({...defaults,kind,platform:'SAP Ariba',scenario,environment:environments.includes(pointViews.get(view)?.env??view)?(pointViews.get(view)?.env??view):'Unspecified', finding:findings.includes(view)?view:defaults.finding,...template});
 }
-form.addEventListener('submit',event=>{
+form.addEventListener('submit',async event=>{
  event.preventDefault();
  const data=new FormData(form);
  const saved={...draft,...Object.fromEntries(data),checked:data.getAll('step').map(Number)};
@@ -301,7 +302,7 @@ form.addEventListener('submit',event=>{
  saved.id ||= 'AR-'+crypto.randomUUID().slice(0,8).toUpperCase();
  saved.updatedAt=new Date().toISOString();
  const updated=draft.id?records.map(record=>record.id===saved.id?saved:record):[...records,saved];
- if(saveRecords(updated)) {
+ if(await saveRecords(updated)) {
   dialog.close();
   if(currentView()==='Overview'||!matchView(saved,currentView())) go('All Items');
   else render();
@@ -330,7 +331,7 @@ document.addEventListener('click',async event=>{
   const message=children?'Delete this item and move its sub-items up one level?':'Delete this item?';
   if(confirm(message)) {
    const updated=records.filter(record=>record.id!==draft.id).map(record=>record.parentId===draft.id?{...record,parentId:draft.parentId||''}:record);
-   if(saveRecords(updated)) { dialog.close(); render(); notify('Item deleted'); }
+   if(await saveRecords(updated)) { dialog.close(); render(); notify('Item deleted'); }
   }
  }
  if(button.id==='copy') {

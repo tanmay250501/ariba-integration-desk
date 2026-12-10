@@ -6,7 +6,7 @@ const transportStages = {
 };
 const transportOverall = ['In DEV','Ready for QAS','Moved to QAS','Ready for PRD','Moved to PRD','Blocked','Cancelled'];
 function readTransports(project=activeProject) {
- const saved=localStorage.getItem(projectStorageKey(transportKey,project));
+ const saved=workspaceStorage.getItem(projectStorageKey(transportKey,project));
  if(saved!==null) {
   const parsed=JSON.parse(saved);
   if(!Array.isArray(parsed)) throw new Error('Invalid transport data');
@@ -25,14 +25,14 @@ function loadTransports() {
   transportReadFailed=true;
  }
 }
-function saveTransports(data) {
+async function saveTransports(data) {
  try {
   if(transportReadFailed) throw new Error('Existing records could not be read');
-  localStorage.setItem(projectStorageKey(transportKey),JSON.stringify(data));
+  await workspaceStorage.setItem(projectStorageKey(transportKey),JSON.stringify(data));
   transports=data;
   return true;
- } catch {
-  notify('Transport records could not be saved in this browser.');
+ } catch(error) {
+  notify(error.message||'Transport records could not be saved.');
   return false;
  }
 }
@@ -56,7 +56,7 @@ function renderTransports() {
  '<section class="metrics" aria-label="Transport metrics">'+metrics.map(([label,count])=>'<div class="metric"><strong>'+count+'</strong><small>'+label+'</small></div>').join('')+'</section>'+
  '<section class="panel"><div class="filterbar"><input id="tr-search" type="search" aria-label="Search transport requests" placeholder="Search by TR number, module, area, or description…"><select id="tr-filter" aria-label="Filter transport requests"><option>All transports</option><option>Ready for PRD</option><option>Pending PRD import</option><option>Imported into PRD</option><option>Waiting on dependencies</option></select></div>'+
  '<p class="muted" id="tr-count" aria-live="polite"></p><div class="tablewrap"><table class="tr-table"><thead><tr>'+['TR Number','Module','Area','Description','DEV','QAS','PRD','Current Status'].map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody id="tr-body"></tbody></table></div></section>'+
- '<p class="footnote">Changes are saved in this browser. Environment statuses are updated manually.</p>';
+ '<p class="footnote">'+(workspaceStorage.isAccount?'Changes are saved to your account.':'Changes are saved in this browser.')+' Environment statuses are updated manually.</p>';
  main.querySelector('.filterbar').addEventListener('input',renderTransportRows);
  renderTransportRows();
 }
@@ -110,7 +110,7 @@ function dependencyCycle(items, start) {
  }
  return false;
 }
-function submitTransport(event) {
+async function submitTransport(event) {
  event.preventDefault();
  const input=Object.fromEntries(new FormData(event.currentTarget));
  const record={...input,evidenceId:transportDraft?(transportDraft.evidenceId||transportDraft.number):crypto.randomUUID(),number:input.number.trim().toUpperCase(),module:input.module.trim(),area:input.area.trim(),
@@ -129,7 +129,7 @@ function submitTransport(event) {
  if((['Scheduled','Imported'].includes(record.prd)||['Ready for PRD','Moved to PRD'].includes(record.status))&&waiting.length) {
   return transportError('Import these prerequisite TRs into PRD first: '+waiting.join(', ')+'.');
  }
- if(saveTransports(updated)) {
+ if(await saveTransports(updated)) {
   document.querySelector('#transport-editor').close();
   renderTransports();
   notify('Transport saved');
@@ -138,7 +138,7 @@ function submitTransport(event) {
 function initTransportEvents() {
  const editor=document.querySelector('#transport-editor');
  document.querySelector('#transport-form').addEventListener('submit',submitTransport);
- document.addEventListener('click',event=>{
+ document.addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if(!button) return;
   if(button.hasAttribute('data-tr-new')) openTransport();
@@ -154,7 +154,7 @@ function initTransportEvents() {
     transportError('Remove this TR from its dependent records before deleting it.');
     return;
    }
-   if(confirm('Delete '+number+' from the Transport Requests view?')&&saveTransports(transports.filter(item=>item.number!==number))) {
+   if(confirm('Delete '+number+' from the Transport Requests view?')&&await saveTransports(transports.filter(item=>item.number!==number))) {
     editor.close();
     renderTransports();
     notify('Transport deleted');

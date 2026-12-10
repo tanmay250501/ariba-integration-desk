@@ -16,7 +16,7 @@ async function exportProjectBackup() {
  if(readFailed) throw Error('The project’s saved items could not be read.');
  const items=structuredClone(records);
  const transports=readTransports(project);
- const images=await evidenceTransaction('readonly',store=>store.getAll());
+ const images=await listEvidence(null,project.id);
  const allowedIds={
   item:new Set(items.map(item=>item.id)),
   transport:new Set(transports.map(item=>item.evidenceId||item.number))
@@ -68,18 +68,18 @@ async function importProjectBackup(file) {
  const requestsKey=projectStorageKey(transportKey,project);
  const updated=[...projects,project];
  try {
-  localStorage.setItem(itemsKey,JSON.stringify(data.items));
-  localStorage.setItem(requestsKey,JSON.stringify(data.transports));
-  if(images.length) await evidenceTransaction('readwrite',store=>images.forEach(image=>store.add(image)));
-  localStorage.setItem(projectListKey,JSON.stringify(updated));
+  await workspaceStorage.setItem(itemsKey,JSON.stringify(data.items));
+  await workspaceStorage.setItem(requestsKey,JSON.stringify(data.transports));
+  if(images.length) await saveEvidence(images);
+  await workspaceStorage.setItem(projectListKey,JSON.stringify(updated));
  } catch(error) {
-  localStorage.removeItem(itemsKey);
-  localStorage.removeItem(requestsKey);
-  if(images.length) await evidenceTransaction('readwrite',store=>images.forEach(image=>store.delete(image.id))).catch(()=>{});
+  await Promise.resolve().then(()=>workspaceStorage.removeItem(itemsKey)).catch(()=>{});
+  await Promise.resolve().then(()=>workspaceStorage.removeItem(requestsKey)).catch(()=>{});
+  if(images.length) await removeEvidence(images.map(image=>image.id)).catch(()=>{});
   throw error;
  }
  projects=updated;
- switchProject(project);
+ await switchProject(project);
  backupStatus.textContent='Imported '+data.items.length+' items, '+data.transports.length+' transport requests, and '+images.length+' images into '+name+'.';
 }
 async function runBackup(action) {

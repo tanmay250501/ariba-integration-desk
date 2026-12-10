@@ -4,9 +4,9 @@ const defaultProject = {id:'default',name:'Default Project'};
 let projects = [defaultProject];
 let activeProject = defaultProject;
 try {
- const savedProjects=JSON.parse(localStorage.getItem(projectListKey));
+ const savedProjects=JSON.parse(workspaceStorage.getItem(projectListKey));
  if(savedProjects?.some(project=>project.id===defaultProject.id)) projects=savedProjects;
- activeProject=projects.find(project=>project.id===localStorage.getItem(activeProjectKey))??projects[0];
+ activeProject=projects.find(project=>project.id===(workspaceStorage.isAccount?sessionStorage:workspaceStorage).getItem(activeProjectKey))??projects[0];
 } catch {
  // The default workspace is still available when browser storage is unavailable.
 }
@@ -16,9 +16,12 @@ function projectStorageKey(base,project=activeProject) {
 function renderProjects() {
  document.querySelector('#project-select').innerHTML=projects.map(project=>'<option value="'+escape(project.id)+'"'+(project.id===activeProject.id?' selected':'')+'>'+escape(project.name)+'</option>').join('');
 }
-function switchProject(project) {
+async function switchProject(project) {
  activeProject=project;
- try { localStorage.setItem(activeProjectKey,project.id); }
+ try {
+  if(workspaceStorage.isAccount) sessionStorage.setItem(activeProjectKey,project.id);
+  else workspaceStorage.setItem(activeProjectKey,project.id);
+ }
  catch { notify('This project selection could not be saved.'); }
  records=readRecords();
  renderProjects();
@@ -45,7 +48,7 @@ function initProjectEvents() {
  document.querySelector('#new-project').addEventListener('click',()=>openProjectEditor(false));
  document.querySelector('#rename-project').addEventListener('click',()=>openProjectEditor(true));
  document.querySelector('#cancel-project').addEventListener('click',()=>editor.close());
- projectForm.addEventListener('submit',event=>{
+ projectForm.addEventListener('submit',async event=>{
   event.preventDefault();
   const name=projectForm.elements.name.value.trim();
   const id=renaming?activeProject.id:crypto.randomUUID();
@@ -56,15 +59,15 @@ function initProjectEvents() {
   }
   const project={id,name};
   const updated=renaming?projects.map(item=>item.id===id?project:item):[...projects,project];
-  try { localStorage.setItem(projectListKey,JSON.stringify(updated)); }
-  catch {
-   error.textContent='The project could not be saved in this browser.';
+  try { await workspaceStorage.setItem(projectListKey,JSON.stringify(updated)); }
+  catch(failure) {
+   error.textContent=failure.message||'The project could not be saved.';
    error.hidden=false;
    return;
   }
   projects=updated;
   editor.close();
-  switchProject(project);
+  await switchProject(project);
   notify(renaming?'Project renamed':'Project created');
  });
 }

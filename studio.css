@@ -183,3 +183,7 @@ dialog::backdrop { background:#171127a8; }
 .assistant-footer span { color:var(--muted); font-size:12px; }
 #assistant-handoff a { text-decoration:none; }
 @media(max-width:500px) { .assistant-panel,.assistant-toggle { right:14px; } }
+
+.account-gate { max-width:520px; margin:10vh auto; padding:24px; }
+#account-identity { overflow-wrap:anywhere; }
+#account-exit { background:none; border:0; color:#d3baff; padding:6px 0; }

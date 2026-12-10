@@ -55,7 +55,7 @@ function renderTransports() {
  main.innerHTML='<div class="pagehead"><h1>Transport Requests</h1><p class="subtitle">Track SAP transport requests from DEV through QAS to PRD.</p></div>'+
  '<section class="metrics" aria-label="Transport metrics">'+metrics.map(([label,count])=>'<div class="metric"><strong>'+count+'</strong><small>'+label+'</small></div>').join('')+'</section>'+
  '<section class="panel"><div class="filterbar"><input id="tr-search" type="search" aria-label="Search transport requests" placeholder="Search by TR number, module, area, or description…"><select id="tr-filter" aria-label="Filter transport requests"><option>All transports</option><option>Ready for PRD</option><option>Pending PRD import</option><option>Imported into PRD</option><option>Waiting on dependencies</option></select></div>'+
- '<p class="muted" id="tr-count" aria-live="polite"></p><div class="tablewrap"><table class="tr-table"><thead><tr>'+['TR Number','Module','Area','Description','DEV','QAS','PRD','Current Status'].map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody id="tr-body"></tbody></table></div></section>'+
+ '<p class="muted" id="tr-count" aria-live="polite"></p><div class="tablewrap"><table class="tr-table responsive-records"><thead><tr>'+['TR Number','Module','Area','Description','DEV','QAS','PRD','Current Status'].map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody id="tr-body"></tbody></table></div></section>'+
  '<p class="footnote">'+(workspaceStorage.isAccount?'Changes are saved to your account.':'Changes are saved in this browser.')+' Environment statuses are updated manually.</p>';
  main.querySelector('.filterbar').addEventListener('input',renderTransportRows);
  renderTransportRows();
@@ -72,8 +72,8 @@ function renderTransportRows() {
   return true;
  });
  document.querySelector('#tr-count').textContent=matches.length+(matches.length===1?' transport':' transports');
- document.querySelector('#tr-body').innerHTML=matches.map(record=>'<tr><td><button class="textbtn" data-tr-edit="'+escape(record.number)+'">'+escape(record.number)+'</button><br>'+evidenceButton('transport',record.evidenceId||record.number,record.number)+'</td><td>'+escape(record.module)+'</td><td>'+escape(record.area)+'</td><td class="tr-description">'+escape(record.description)+'</td><td>'+pill(record.dev)+'</td><td>'+pill(record.qas)+'</td><td>'+pill(record.prd)+'</td><td>'+transportStatus(record)+'</td></tr>').join('')
-  || '<tr><td colspan="8" class="empty">'+(transportReadFailed?'Saved transports could not be loaded.':transports.length?'No transports match the filters.':'No transport requests yet. Use Add TR to create one.')+'</td></tr>';
+ document.querySelector('#tr-body').innerHTML=matches.map(record=>'<tr><td class="card-title"><button class="textbtn" data-tr-edit="'+escape(record.number)+'">'+escape(record.number)+'</button><br>'+evidenceButton('transport',record.evidenceId||record.number,record.number)+'</td><td data-label="Module">'+escape(record.module)+'</td><td data-label="Area">'+escape(record.area)+'</td><td data-label="Description" class="tr-description card-wide">'+escape(record.description)+'</td><td data-label="DEV">'+pill(record.dev)+'</td><td data-label="QAS">'+pill(record.qas)+'</td><td data-label="PRD">'+pill(record.prd)+'</td><td data-label="Current status" class="card-wide">'+transportStatus(record)+'</td></tr>').join('')
+  || '<tr><td colspan="8" class="empty card-wide">'+(transportReadFailed?'Saved transports could not be loaded.':transports.length?'No transports match the filters.':'No transport requests yet. Use Add TR to create one.')+'</td></tr>';
 }
 function openTransport(record) {
  const editor=document.querySelector('#transport-editor');

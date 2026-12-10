@@ -45,7 +45,7 @@ function validateBackup(data) {
  const optionalText=(record,keys)=>keys.every(key=>record[key]===undefined||isText(record[key]));
  const validItem=item=>item&&[item.id,item.title,item.kind,item.status,item.priority].every(isText)&&
   item.id.trim()&&item.title.trim()&&
-  optionalText(item,['parentId','scenario','platform','environment','system','owner','finding','ticket',
+  optionalText(item,['parentId','scenario','platform','environment','system','owner','due','finding','ticket',
    'error','message','transactions','logs','cause','configuration','confirmed','investigation','resolution',
    'testing','evidence','next','decision','approver','date'])&&
   (item.steps===undefined||(Array.isArray(item.steps)&&item.steps.every(isText)))&&

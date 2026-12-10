@@ -24,7 +24,7 @@ const findings = ['Pending Investigation','Confirmed Findings'];
 const storageKey = 'ariba-desk-records-v2';
 const defaults = {kind:'Issue',finding:'Pending Investigation',priority:'Medium',status:'Open',environment:'Unspecified'};
 const navGroups = [
- ['Workspace',[['Overview','home'],['All Items','layers'],['Issue Tracker','list'],['Transport Requests','box'],['Production Readiness','check'],['Go-Live Sign-off','flag'],['Checklist Library','book'],['Resolution Summary','file']]],
+ ['Workspace',[['Overview','home'],['My Work','clock'],['All Items','layers'],['Issue Tracker','list'],['Transport Requests','box'],['Production Readiness','check'],['Go-Live Sign-off','flag'],['Checklist Library','book'],['Resolution Summary','file']]],
  ['Saved views',[['Confirmed Findings','check'],['Pending Investigation','clock'],['Sourcing','layers'],['Procurement Integration','layers']]],
  ['Environments',environments.map(env => [env,'box'])]
 ];
@@ -40,7 +40,7 @@ const pointViews = new Map(pointEnvironments.flatMap(env=>pointFilters.map(filte
 ])));
 let pointFilter='All open points';
 const views = navGroups.flatMap(([,links])=>links.map(([label])=>label));
-const descriptions = {'All Items':'Organize records in a numbered tree. Add a sub-item under any record or choose a parent when editing.','Issue Tracker':'Capture integration issues, investigation notes, test evidence, and next actions.','Production Readiness':'Track validation, configuration, and cutover checks across environments.','Go-Live Sign-off':'Record the decision, approver, evidence, and related change reference.','Checklist Library':'Start a fresh validation in any environment using a reusable checklist.','Resolution Summary':'Generate a handover summary from the current tracker.','Confirmed Findings':'Records with a confirmed observation or outcome.','Pending Investigation':'Records that still need investigation or validation evidence.','Open Issues':'All issues awaiting resolution.','Pending Checks':'All validation items awaiting completion.'};
+const descriptions = {'My Work':'Review open work, deadlines, PRD blockers, and pending sign-offs for this project.','All Items':'Organize records in a numbered tree. Add a sub-item under any record or choose a parent when editing.','Issue Tracker':'Capture integration issues, investigation notes, test evidence, and next actions.','Production Readiness':'Track validation, configuration, and cutover checks across environments.','Go-Live Sign-off':'Record the decision, approver, evidence, and related change reference.','Checklist Library':'Start a fresh validation in any environment using a reusable checklist.','Resolution Summary':'Generate a handover summary from the current tracker.','Confirmed Findings':'Records with a confirmed observation or outcome.','Pending Investigation':'Records that still need investigation or validation evidence.','Open Issues':'All issues awaiting resolution.','Pending Checks':'All validation items awaiting completion.'};
 let readFailed = false;
 function readRecords() {
  readFailed=false;
@@ -167,7 +167,7 @@ function overview() {
   return '<div class="env"><div class="envlabel"><strong>'+env+'</strong><span>'+issues+' open '+(issues===1?'issue':'issues')+' · '+completed+'/'+group.length+' complete</span></div><div class="track"><i style="width:'+(group.length ? 100*completed/group.length : 0)+'%"></i></div></div>';
  }).join('');
  const queue = records.filter(openIssues).slice().sort((a,b)=>priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
- return '<section class="hero"><div class="hero-instrument" aria-hidden="true"><span class="hero-signal"></span><span class="hero-marker"></span><span class="hero-marker"></span><span class="hero-marker"></span></div><div class="hero-content"><p class="eyebrow">SAP Ariba Operations</p><h1>Integration<br>workspace<span class="hero-period">.</span></h1><p>Manage integration issues, transport requests, and go-live readiness for '+escape(activeProject.name)+'.</p><div class="hero-actions"><button class="secondary" data-view="Production Readiness">'+icon('check')+' Review readiness</button><button class="secondary hero-quiet" data-view="Transport Requests">'+icon('box')+' View transports</button></div></div></section>'+
+ return '<section class="hero"><div class="hero-instrument" aria-hidden="true"><span class="hero-signal"></span><span class="hero-marker"></span><span class="hero-marker"></span><span class="hero-marker"></span></div><div class="hero-content"><p class="eyebrow">SAP Ariba Operations</p><h1>Integration<br>workspace<span class="hero-period">.</span></h1><p>Manage integration issues, transport requests, and go-live readiness for '+escape(activeProject.name)+'.</p><div class="hero-actions"><button class="secondary" data-view="Production Readiness">'+icon('check')+' Review readiness</button><button class="secondary hero-quiet" data-view="Transport Requests">'+icon('box')+' View transports</button><button class="secondary hero-quiet" data-view="My Work">'+icon('clock')+' My Work</button></div></div></section>'+
  openPointsChart()+
  '<div class="dashboard-heading"><h2>Workspace activity</h2></div><section class="metrics" aria-label="Workspace metrics">'+metrics.map(([label,view,count,symbol])=>'<button class="metric" data-view="'+view+'"><span>'+icon(symbol)+'</span><strong>'+count+'</strong><small>'+label+'</small></button>').join('')+'</section>'+
  '<div class="grid overview-grid"><section class="panel"><div class="panelhead"><h2>Open issue queue</h2><button class="textbtn" data-view="Issue Tracker">View tracker</button></div>'+(queue.slice(0,5).map(queueRow).join('')||'<div class="queue-empty"><span>'+icon('check')+'</span><strong>No open issues</strong><button class="textbtn" data-new="Issue">Add an issue</button></div>')+'</section>'+
@@ -178,6 +178,7 @@ function matchView(record,view) {
  const pointView=pointViews.get(view);
  if(pointView) return pointEnvironment(record)===pointView.env&&matchesPoint(record,pointView.filter);
  if (view==='All Items') return true;
+ if (view==='My Work') return !done(record);
  if (view==='Issue Tracker') return record.kind==='Issue';
  if (view==='Production Readiness') return record.kind==='Validation' || record.scenario===view;
  if (view==='Go-Live Sign-off') return record.kind==='Sign-off' || record.scenario===view;
@@ -191,28 +192,85 @@ function matchView(record,view) {
 function pageHeading(view) {
  return '<div class="pagehead"><h1>'+escape(view)+'</h1><p class="subtitle">'+escape(descriptions[view] ?? 'Review records and evidence for '+view+'.')+'</p></div>';
 }
+const collapsedByProject=new Map();
+const recordFilters=new Map();
+const workScopes=['All open work','Overdue','Due in 7 days','PRD blockers','Pending sign-offs'];
+function currentDateRange() {
+ const date=new Date();
+ const asLocalDay=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ const today=asLocalDay(date);
+ date.setDate(date.getDate()+7);
+ return {today,week:asLocalDay(date)};
+}
+function matchesWorkScope(record,scope,range) {
+ const due=record.due;
+ if(scope==='Overdue') return Boolean(due&&due<range.today);
+ if(scope==='Due in 7 days') return Boolean(due&&due>=range.today&&due<=range.week);
+ if(scope==='PRD blockers') return record.environment==='PRD'&&(record.status==='Blocked'||record.priority==='Critical');
+ if(scope==='Pending sign-offs') return record.kind==='Sign-off';
+ return true;
+}
+function projectBranches() {
+ if(!collapsedByProject.has(activeProject.id)) collapsedByProject.set(activeProject.id,new Set());
+ return collapsedByProject.get(activeProject.id);
+}
+function visibleTreeRows(rows,collapsed) {
+ const hiddenParents=new Set();
+ return rows.filter(({record})=>{
+  if(hiddenParents.has(record.parentId)||collapsed.has(record.parentId)) {
+   hiddenParents.add(record.id);
+   return false;
+  }
+  return true;
+ });
+}
+function filterKey(view) {
+ return JSON.stringify([activeProject.id,view]);
+}
 function recordTable(view) {
- const search = document.querySelector('#search').value.trim().toLowerCase();
- const status = document.querySelector('#status-filter').value;
- const env = document.querySelector('#env-filter').value;
- const matching=treeRows(records).filter(({record})=>matchView(record,view)
+ const controls=Array.from(main.querySelectorAll('.filterbar input,.filterbar select'));
+ const filters=Object.fromEntries(controls.map(control=>[control.id,control.value]));
+ recordFilters.set(filterKey(view),filters);
+ const search=filters.search.trim().toLowerCase();
+ const status=filters['status-filter'];
+ const env=filters['env-filter'];
+ const owner=filters['owner-filter'];
+ const scope=filters['work-scope'];
+ const range=currentDateRange();
+ const treeMode=view==='All Items'&&!search&&status==='All statuses'&&env==='All environments';
+ const rows=treeRows(records);
+ const matching=rows.filter(({record})=>matchView(record,view)
   && (status==='All statuses'||record.status===status)
   && (env==='All environments'||record.environment===env)
+  && (!owner||owner==='All owners'||(record.owner?.trim()||'Unassigned')===owner)
+  && (!scope||matchesWorkScope(record,scope,range))
   && (!search||Object.values(record).join(' ').toLowerCase().includes(search)));
- document.querySelector('#record-count').textContent=matching.length+' '+(matching.length===1?'item':'items');
- document.querySelector('#tablebody').innerHTML=matching.map(({record:r,number,depth})=>
-  '<tr><td><div class="tree-item" style="--depth:'+Math.min(depth,7)+'"><span class="tree-number">'+number+'</span><div><button class="textbtn" data-edit="'+escape(r.id)+'">'+escape(r.title)+'</button><br><span class="muted">'+escape(r.id)+' · '+escape(r.scenario)+'</span></div></div></td><td>'+escape(r.environment)+'</td><td>'+pill(r.status)+'</td><td>'+pill(r.priority)+'</td><td>'+escape(r.owner||'Unassigned')+'</td><td>'+escape(r.next||'—')+'</td><td><button class="secondary child-button" data-child="'+escape(r.id)+'" aria-label="Add sub-item under '+escape(r.title)+'">'+icon('plus')+' Sub-item</button> '+evidenceButton('item',r.id,r.title)+'</td></tr>').join('')
-  || '<tr><td class="empty" colspan="7">'+(records.length?'No items match this view.':'No items yet. Add an item to start your tree.')+'</td></tr>';
+ const collapsed=projectBranches();
+ const visible=treeMode?visibleTreeRows(matching,collapsed):matching;
+ if(view==='My Work') visible.sort((a,b)=>(a.record.due||'9999').localeCompare(b.record.due||'9999'));
+ const childCount=new Map();
+ for(const {record} of rows) if(record.parentId) childCount.set(record.parentId,(childCount.get(record.parentId)||0)+1);
+ const hidden=matching.length-visible.length;
+ document.querySelector('#record-count').textContent=matching.length+' '+(matching.length===1?'item':'items')+(hidden?' · '+hidden+' collapsed':'');
+ document.querySelector('#tablebody').innerHTML=visible.map(({record:r,number,depth})=>{
+  const children=childCount.get(r.id);
+  const toggle=treeMode&&children?'<button type="button" class="iconbtn branch-toggle" data-branch="'+escape(r.id)+'" aria-expanded="'+String(!collapsed.has(r.id))+'" aria-label="'+escape((collapsed.has(r.id)?'Expand ':'Collapse ')+r.title)+'"><span aria-hidden="true">'+(collapsed.has(r.id)?'▸':'▾')+'</span></button>':'';
+  const due=r.due?'<small class="item-due'+(!done(r)&&r.due<range.today?' overdue':'')+'">Due '+escape(r.due)+'</small>':'';
+  return '<tr><td class="card-title"><div class="tree-item" style="--depth:'+Math.min(depth,7)+'">'+toggle+'<span class="tree-number">'+number+'</span><div><button class="textbtn" data-edit="'+escape(r.id)+'">'+escape(r.title)+'</button><br><span class="muted">'+escape(r.id)+' · '+escape(r.scenario)+'</span></div></div></td>'+
+   '<td data-label="Environment">'+escape(r.environment)+'</td><td data-label="Status">'+pill(r.status)+'</td><td data-label="Priority">'+pill(r.priority)+'</td><td data-label="Owner">'+escape(r.owner||'Unassigned')+due+'</td><td data-label="Next action" class="card-wide">'+escape(r.next||'—')+'</td><td class="card-actions"><button class="secondary child-button" data-child="'+escape(r.id)+'" aria-label="Add sub-item under '+escape(r.title)+'">'+icon('plus')+' Sub-item</button> '+evidenceButton('item',r.id,r.title)+'</td></tr>';
+ }).join('')||'<tr><td class="empty card-wide" colspan="7">'+(records.length?'No items match this view.':'No items yet. Add an item to start your tree.')+'</td></tr>';
 }
 function recordsPage(view) {
  const selectedKind=pointKinds.find(point=>point.label===pointViews.get(view)?.filter)?.kind;
  const kind = selectedKind??(view==='Go-Live Sign-off'?'Sign-off':['Production Readiness','Pending Checks'].includes(view)?'Validation':'Issue');
- return pageHeading(view)+'<section class="panel"><div class="filterbar"><input id="search" type="search" aria-label="Search items" placeholder="Search items…"><select id="env-filter" aria-label="Filter by environment">'+options(['All environments',...environments,'Unspecified'])+'</select><select id="status-filter" aria-label="Filter by status">'+options(['All statuses',...statuses])+'</select><button class="secondary" data-new="'+kind+'">'+icon('plus')+' Add '+kind.toLowerCase()+'</button></div><p class="muted" id="record-count" aria-live="polite"></p><div class="tablewrap"><table><thead><tr><th scope="col">Item</th><th scope="col">Environment</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Owner</th><th scope="col">Next action</th><th scope="col">Actions</th></tr></thead><tbody id="tablebody"></tbody></table></div></section>';
+ const owners=[...new Set(records.map(record=>record.owner?.trim()).filter(owner=>owner&&owner!=='Unassigned'))].sort((a,b)=>a.localeCompare(b));
+ const workFilters=view==='My Work'?'<select id="work-scope" aria-label="Work category">'+options(workScopes)+'</select><select id="owner-filter" aria-label="Filter by owner">'+options(['All owners','Unassigned',...owners])+'</select>':'';
+ return pageHeading(view)+'<section class="panel"><div class="filterbar"><input id="search" type="search" aria-label="Search items" placeholder="Search items…">'+workFilters+'<select id="env-filter" aria-label="Filter by environment">'+options(['All environments',...environments,'Unspecified'])+'</select><select id="status-filter" aria-label="Filter by status">'+options(view==='My Work'?['All statuses','Open','In progress','Blocked']:['All statuses',...statuses])+'</select><button class="secondary" data-new="'+kind+'">'+icon('plus')+' Add '+kind.toLowerCase()+'</button></div><p class="muted" id="record-count" aria-live="polite"></p><div class="tablewrap"><table class="responsive-records"><thead><tr><th scope="col">Item</th><th scope="col">Environment</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Owner / due</th><th scope="col">Next action</th><th scope="col">Actions</th></tr></thead><tbody id="tablebody"></tbody></table></div></section>';
 }
 function library() {
  return pageHeading('Checklist Library')+'<div class="library">'+templateItems.map((t,index)=>'<section class="template">'+pill(t.scenario)+'<h2>'+escape(t.title)+'</h2><ul>'+t.steps.map(step=>'<li>'+escape(step)+'</li>').join('')+'</ul><button class="secondary" data-template="'+index+'">Use checklist</button></section>').join('')+'</div>';
 }
-const summaryFields = [['environment','Environment'],['system','System and client'],['platform','Platform'],['owner','Owner'],['ticket','Ticket or change reference'],['error','Error'],['message','Payload or message type'],['transactions','Transaction codes'],['logs','Monitoring references'],['configuration','SAP configuration checks'],['cause','Possible root cause'],['confirmed','Confirmed findings'],['investigation','Pending investigation'],['resolution','Resolution'],['testing','Testing steps'],['evidence','Evidence'],['next','Next action'],['decision','Sign-off decision'],['approver','Approver'],['date','Decision date']];
+const summaryFields = [['environment','Environment'],['system','System and client'],['platform','Platform'],['owner','Owner'],['due','Due date'],['ticket','Ticket or change reference'],['error','Error'],['message','Payload or message type'],['transactions','Transaction codes'],['logs','Monitoring references'],['configuration','SAP configuration checks'],['cause','Possible root cause'],['confirmed','Confirmed findings'],['investigation','Pending investigation'],['resolution','Resolution'],['testing','Testing steps'],['evidence','Evidence'],['next','Next action'],['decision','Sign-off decision'],['approver','Approver'],['date','Decision date']];
 function summaryText(scope) {
  const selected=treeRows(records).filter(({record})=>scope==='All items'||(scope==='Completed items'?done(record):matchView(record,scope)));
  return 'SAP Ariba integration handover\n'+scope+' · '+selected.length+' items\n\n'+selected.map(({record:r,number})=>{
@@ -268,6 +326,11 @@ function render() {
  else if(view==='Resolution Summary') main.innerHTML=summaryPage();
  else {
   main.innerHTML=recordsPage(view);
+  const savedFilters=recordFilters.get(filterKey(view));
+  if(savedFilters) for(const control of main.querySelectorAll('.filterbar input,.filterbar select')) {
+   const saved=savedFilters[control.id];
+   if(saved!==undefined&&(!control.options||Array.from(control.options).some(option=>option.value===saved))) control.value=saved;
+  }
   recordTable(view);
   main.querySelector('.filterbar').addEventListener('input',()=>recordTable(view));
  }
@@ -275,7 +338,7 @@ function render() {
 const priorities = ['Critical','High','Medium','Low'];
 const fields = [
  ['title','Title','text',true],['kind','Item type',kinds],['scenario','Integration scenario',scenarios],['platform','Platform or component',platforms],
- ['environment','Environment',['Unspecified',...environments]],['system','System and client'],['owner','Owner'],['status','Status',statuses],['priority','Priority',priorities],['finding','Finding classification',findings],['ticket','Related ticket or change reference'],
+ ['environment','Environment',['Unspecified',...environments]],['system','System and client'],['owner','Owner'],['due','Due date','date'],['status','Status',statuses],['priority','Priority',priorities],['finding','Finding classification',findings],['ticket','Related ticket or change reference'],
  ['error','Error message','textarea'],['message','Payload or message type'],['transactions','Transaction codes'],['logs','Logs and CIG monitoring references','textarea',false,'SRT_MONI, WE02, WE05, SLG1, ST22, SM58, CIG Transaction Tracker'],
  ['cause','Possible root cause','textarea'],['configuration','SAP configuration checks','textarea'],['confirmed','Confirmed findings','textarea'],['investigation','Pending investigation','textarea'],['resolution','Recommended resolution','textarea'],['testing','Testing steps','textarea'],['evidence','Evidence or screenshot links','textarea',false,'One HTTPS link per line'],['next','Next action','textarea'],
  ['decision','Go-live decision',['Undecided','Go','Conditional go','No-go']],['approver','Approver'],['date','Decision date','date']
@@ -358,7 +421,7 @@ form.addEventListener('submit',async event=>{
  const updated=draft.id?records.map(record=>record.id===saved.id?saved:record):[...records,saved];
  if(await withButtonWait(event.submitter,()=>saveRecords(updated))) {
   dialog.close();
-  if(currentView()==='Overview'||!matchView(saved,currentView())) go('All Items');
+  if(currentView()==='Overview'||(currentView()!=='My Work'&&!matchView(saved,currentView()))) go('All Items');
   else render();
   notify('Item saved');
  }
@@ -367,6 +430,13 @@ document.addEventListener('click',async event=>{
  const button=event.target.closest('button');
  if(!button) return;
  if(button.dataset.view) go(button.dataset.view);
+ if(button.dataset.branch) {
+  const collapsed=projectBranches();
+  const id=button.dataset.branch;
+  if(collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
+  recordTable(currentView());
+  Array.from(main.querySelectorAll('[data-branch]')).find(toggle=>toggle.dataset.branch===id)?.focus({preventScroll:true});
+ }
  if(button.dataset.edit) editRecord(records.find(r=>r.id===button.dataset.edit));
  if(button.dataset.new) newRecord(button.dataset.new);
  if(button.dataset.child) {

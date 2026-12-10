@@ -1,4 +1,5 @@
 const icons = {
+ back:'<path d="m12 19-7-7 7-7M5 12h14"/>',
  layers:'<path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/>',
  home:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
  list:'<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/>',
@@ -83,12 +84,21 @@ function closeNavigation() {
  document.querySelector('#menu').setAttribute('aria-expanded','false');
 }
 function go(view) {
- location.hash = slug(view);
  closeNavigation();
+ if(view===currentView()) return;
+ const depth=history.state?.deskDepth??0;
+ history.pushState({deskDepth:depth+1},'', '#'+encodeURIComponent(slug(view)));
+ render();
+ window.scrollTo(0,0);
+}
+function backFromView() {
+ if((history.state?.deskDepth??0)>0) history.back();
+ else go('Overview');
 }
 function renderNav(view) {
  document.querySelector('#nav').innerHTML = navGroups.map(([group,links])=>'<div class="navgroup"><span class="navlabel">'+group+'</span>'+links.map(([label,symbol])=>'<button data-view="'+label+'"'+(view===label?' class="active" aria-current="page"':'')+'>'+icon(symbol)+label+'</button>').join('')+'</div>').join('');
  document.querySelector('#crumb').textContent=view;
+ document.querySelector('#workspace-back').hidden=view==='Overview'&&!(history.state?.deskDepth>0);
  document.querySelector('#workspace-project').textContent=activeProject.name;
 }
 function treeRows(items) {
@@ -277,23 +287,42 @@ function fieldMarkup(record,[key,label,type='text',required=false,placeholder=''
  return '<label'+(type==='textarea'||key==='title'?' class="wide"':'')+'>'+label+input+'</label>';
 }
 let draft;
+let initialItemForm='';
+function itemFormSnapshot() {
+ return new URLSearchParams(new FormData(form)).toString();
+}
+function confirmItemNavigation() {
+ return itemFormSnapshot()===initialItemForm||confirm('Discard unsaved changes to this item?');
+}
+function backFromItem() {
+ if(!confirmItemNavigation()) return;
+ const parent=records.find(item=>item.id===draft.parentId);
+ if(parent) editRecord(parent);
+ else dialog.close();
+}
 function editRecord(record) {
+ if(!record) return;
  draft=record;
  const blocked=descendants(record.id);
  const currentParent=record.parentId || '';
  const parents=treeRows(records).filter(({record:item})=>!blocked.has(item.id));
  const parentField='<label class="wide">Parent item<select name="parentId"><option value="">Top-level item</option>'+
   parents.map(({record:item,number})=>'<option value="'+escape(item.id)+'"'+(item.id===currentParent?' selected':'')+'>'+number+' '+escape(item.title)+'</option>').join('')+'</select></label>';
+ const parentRow=treeRows(records).find(({record:item})=>item.id===record.parentId);
+ const backLabel=parentRow?'Back to '+parentRow.number:'Back to '+currentView();
  const links=(record.evidence||'').split(/\s+/).filter(link=>/^https?:\/\//i.test(link));
- form.innerHTML='<div class="formtop"><h2>'+(record.id?escape(record.id)+' · Edit item':'New '+record.kind.toLowerCase())+'</h2><button class="iconbtn" type="button" data-close aria-label="Close">✕</button></div><div class="formbody">'+
+ form.innerHTML='<div class="formtop"><div class="item-editor-heading"><button class="textbtn" type="button" data-item-back title="'+escape(parentRow?.record.title??backLabel)+'">'+icon('back')+' '+escape(backLabel)+'</button><h2>'+(record.id?escape(record.id)+' · Edit item':'New '+record.kind.toLowerCase())+'</h2></div><button class="iconbtn" type="button" data-close aria-label="Close">✕</button></div><div class="formbody">'+
  fieldMarkup(record,fields[0])+parentField+fields.slice(1).map(field=>fieldMarkup(record,field)).join('')+
  (links.length?'<div class="wide"><strong>Saved evidence</strong><ul>'+links.map(link=>'<li><a href="'+escape(link)+'" target="_blank" rel="noopener noreferrer">'+escape(link)+'</a></li>').join('')+'</ul></div>':'')+
  (record.steps?.length?'<fieldset class="wide"><legend>Checklist</legend>'+record.steps.map((step,i)=>'<label><input type="checkbox" name="step" value="'+i+'"'+(record.checked?.includes(i)?' checked':'')+'>'+escape(step)+'</label>').join('')+'</fieldset>':'')+
  '</div><div class="formbottom">'+(record.id?'<button type="button" class="secondary danger" id="delete">Delete item</button>':'')+'<div class="actions"><button type="button" class="secondary" data-close>Cancel</button><button class="primary" type="submit">Save item</button></div></div>';
  form.querySelector('[name=kind]').addEventListener('change',()=>toggleSignoff());
  toggleSignoff();
- dialog.showModal();
- form.querySelector('[name=title]').focus();
+ initialItemForm=itemFormSnapshot();
+ const wasOpen=dialog.open;
+ if(!wasOpen) dialog.showModal();
+ dialog.scrollTop=0;
+ form.querySelector(wasOpen?'[data-item-back]':'[name=title]').focus({preventScroll:true});
 }
 function toggleSignoff() {
  const isSignoff=form.elements.kind.value==='Sign-off';
@@ -348,7 +377,9 @@ document.addEventListener('click',async event=>{
   const template=templateItems[Number(button.dataset.template)];
   newRecord(template.scenario==='Go-Live Sign-off'?'Sign-off':'Validation',template);
  }
- if(button.hasAttribute('data-close')) dialog.close();
+ if(button.id==='workspace-back') backFromView();
+ if(button.hasAttribute('data-item-back')) backFromItem();
+ if(button.hasAttribute('data-close')&&confirmItemNavigation()) dialog.close();
  if(button.id==='nav-scrim') { closeNavigation(); document.querySelector('#menu').focus(); }
  if(button.id==='menu') button.setAttribute('aria-expanded',String(document.body.classList.toggle('nav-open')));
  if(button.id==='delete') {
@@ -391,6 +422,9 @@ document.addEventListener('keydown',event=>{
   closeNavigation();
   document.querySelector('#menu').focus();
  }
+});
+dialog.addEventListener('cancel',event=>{
+ if(!confirmItemNavigation()) event.preventDefault();
 });
 window.addEventListener('hashchange',()=>{ render(); window.scrollTo(0,0); });
 window.addEventListener('storage',event=>{

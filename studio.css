@@ -253,3 +253,17 @@ button[aria-busy="true"] { cursor:progress; }
 .hero-marker:nth-of-type(3) { top:48%; right:11%; }
 .hero-marker:nth-of-type(4) { bottom:17%; right:47%; }
 @media(max-width:550px) { .hero-instrument { inset-inline-start:65%; } }
+.workspace-back { margin-inline:0 10px; min-height:40px; }
+.workspace-back svg { width:16px; height:16px; }
+.item-editor-heading { min-width:0; }
+.item-editor-heading h2 { margin:2px 0 0; }
+.item-editor-heading button { min-height:32px; white-space:normal; text-align:left; }
+@media (max-width:760px) {
+  .workspace-back { margin-inline:0 8px; min-height:44px; }
+  .main > header > div { min-width:0; }
+  .main > header #crumb { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+}
+@media (max-width:360px) {
+  .workspace-back svg { display:none; }
+  .workspace-back { padding-inline:8px; }
+}

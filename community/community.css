@@ -116,3 +116,5 @@ dialog::backdrop{background:#160b26a8}
  :is(input,textarea,select){font-size:16px;min-width:0}
  .thread .entry{padding:12px}
 }
+
+.community-navigation{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end}

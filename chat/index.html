@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Group Chat | Ariba Integration Desk</title>
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/chat/chat.css">
+<script type="module" src="/chat/chat.js"></script>
+</head>
+<body>
+<header class="site-bar">
+<a class="brand" href="/"><img src="/favicon.png" alt="" width="32" height="32"> Integration Desk</a>
+<nav aria-label="Main navigation"><a href="/">Workspace</a><a href="/community/">Community</a></nav>
+</header>
+<main>
+<h1>Group Chat</h1>
+<p id="status" role="status">Checking your session…</p>
+<section id="signed-out" class="welcome" hidden><h2>Sign in to use Group Chat</h2><p>Your groups and files are shared with members you invite.</p><a href="/">Go to workspace sign-in</a></section>
+<div id="chat" class="chat-shell" hidden>
+<aside id="rooms" aria-label="Your groups">
+<div class="groups-header"><h2>Your groups</h2><button id="new-group" class="primary" type="button">＋ New group</button></div>
+<div id="room-list"></div>
+</aside>
+<section id="conversation" class="conversation" hidden aria-labelledby="room-name">
+<header class="room-header">
+<button type="button" id="close-room" class="back">← Groups</button>
+<div class="room-title"><h2 id="room-name"></h2><span id="member-status"></span></div>
+<button type="button" id="group-details">Members</button>
+</header>
+<button type="button" id="older" hidden>Load earlier messages</button>
+<div id="messages" class="messages" aria-label="Messages" tabindex="0"></div>
+<div id="typing" class="typing" role="status"></div>
+<form id="send">
+<label for="message" class="sr-only">Message</label>
+<textarea id="message" name="message" rows="2" maxlength="4000" placeholder="Write a message…"></textarea>
+<div class="compose-actions">
+<input type="file" id="file" class="sr-only" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip">
+<button type="button" id="attach">Attach file</button><span id="attachment"></span>
+<button type="button" id="clear-file" hidden>Remove file</button>
+<button type="submit" class="primary">Send</button>
+</div>
+</form>
+</section>
+<section id="no-room" class="empty-conversation"><h2>Open a group to start chatting</h2><p>Create a group or accept an invitation from your list.</p></section>
+</div>
+</main>
+<dialog id="create-dialog" aria-labelledby="create-title"><form id="create-group">
+<h2 id="create-title">Create a group</h2><label>Group name<input name="name" placeholder="e.g. Sourcing UAT team" required maxlength="80" autofocus></label>
+<div class="dialog-actions"><button type="button" data-close="create-dialog">Cancel</button><button class="primary" type="submit">Create group</button></div>
+<p role="status"></p></form></dialog>
+<dialog id="members-dialog" aria-labelledby="members-title">
+<h2 id="members-title">Group members</h2><ul id="members"></ul>
+<form id="invite-form" hidden>
+<label>Find a registered member<input name="name" type="search" required minlength="3" maxlength="180" placeholder="Exact email or display name"></label>
+<button type="submit">Search</button><div id="invite-results"></div>
+</form>
+<p id="member-notice" role="status"></p>
+<div class="dialog-actions"><button id="leave" type="button" hidden>Leave group</button><button type="button" data-close="members-dialog">Done</button></div>
+</dialog>
+</body>
+</html>

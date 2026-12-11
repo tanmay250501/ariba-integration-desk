@@ -91,6 +91,7 @@ async function start() {
     await loadTracker(storage,evidence);
     recordReady(client,'Workspace',startup);
     document.querySelector('#community-feed-link').hidden=false;
+    document.querySelector('#group-chat-link').hidden=false;
     window.updateWorkspaceCopy?.();
     const stopPresence=trackPresence(client);
     let checkedAt=Date.now();

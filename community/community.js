@@ -1,3 +1,4 @@
+import { recordReady } from '/account/telemetry.js';
 import { trackPresence } from '/account/presence.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm';
 import { supabaseUrl, supabaseKey } from '/account/config.js';
@@ -8,7 +9,7 @@ const notice=q('#notice'), posts=q('#posts'), thread=q('#thread'), reportDialog=
 const topics=['Sourcing','SLP','Contracts','Procurement Integration','Commerce Automation','CIG','S/4HANA','General'];
 const time=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-let activeUser, reportTarget, feedOffset=0, routeRevision=0, threadOffset=0;
+let activeUser, reportTarget, deleteTarget, deletingThread=false, feedOffset=0, routeRevision=0, threadOffset=0;
 let filters={feed:'all',topic:'',search:''};
 
 function node(tag,value,style) {
@@ -166,7 +167,8 @@ function replyCard(post,reply) {
  }
  if(reply.kind==='answer'&&post.kind==='question'&&post.mine&&!reply.mine) {
   actions.append(button(reply.pinned?'Undo accepted answer':'Accept answer',async()=>{
-   await write('accept',{post:post.id,reply:reply.id});
+   if(!reply.pinned&&!post.deletion_protected&&!confirm('Accept this answer? The thread will be protected from deletion once an answer has been accepted.')) return;
+  await write('accept',{post:post.id,reply:reply.id});
    threadOffset=0;
    await showThread(post.id);
   }));
@@ -184,7 +186,9 @@ async function showThread(id) {
  const revision=routeRevision;
  const post=await read('thread',{post:id,offset:threadOffset});
  if(revision!==routeRevision) return;
- thread.replaceChildren(link('← Back to feed','#feed'));
+ const back=link('← Back to feed','#feed');
+ back.className='thread-back';
+ thread.replaceChildren(back);
  if(!post) {
   thread.append(node('p','This conversation is unavailable.','panel'));
   return;
@@ -192,6 +196,7 @@ async function showThread(id) {
  const article=node('article',undefined,'entry');
  const header=meta(post);
  header.append(tag(post.topic));
+ if(post.accepted) header.append(tag('Answered','badge'));
  article.append(header,node('p',post.body,'body'));
  if(post.screenshot) {
   const image=node('img');
@@ -205,6 +210,19 @@ async function showThread(id) {
   await showThread(id);
  }));
  actions.append(button('Report',()=>openReport(id)));
+ if(post.mine) {
+  if(post.deletion_protected||post.accepted) {
+   actions.append(node('span','Protected because an answer was accepted','hint'));
+  } else {
+   const remove=button('Delete thread',()=>{
+    deleteTarget=post.id;
+    q('#delete-thread-status').textContent='';
+    q('#delete-thread-dialog').showModal();
+   });
+   remove.className='danger-outline';
+   actions.append(remove);
+  }
+ }
  article.append(actions);
  if(post.walkthrough) {
   const walkthrough=node('details');
@@ -272,7 +290,8 @@ async function navigate() {
    thread.replaceChildren(node('p','Loading conversation…'));
    await showThread(id);
   } else await showFeed();
- } catch(error) { notice.textContent=error.message||'Community could not load.'; }
+  return true;
+ } catch(error) { notice.textContent=error.message||'Community could not load.'; return false; }
 }
 
 async function screenshotData(file) {
@@ -348,7 +367,29 @@ q('#report-form').onsubmit=event=>{
   notice.textContent='Report submitted for review.';
  },q('#report-status'));
 };
+const deleteDialog=q('#delete-thread-dialog');
+const deleteCancel=q('#delete-thread-cancel');
+deleteCancel.onclick=()=>deleteDialog.close();
+deleteDialog.addEventListener('cancel',event=>{if(deletingThread)event.preventDefault();});
+q('#delete-thread-form').onsubmit=event=>{
+ event.preventDefault();
+ if(deletingThread||!deleteTarget) return;
+ busy(event.submitter,async()=>{
+  deletingThread=true;
+  deleteCancel.disabled=true;
+  try {
+   const {error}=await client.rpc('ariba_delete_community_thread',{thread_id:deleteTarget});
+   if(error) throw error;
+   deleteDialog.close();
+   deleteTarget=null;
+   history.replaceState(null,'','#feed');
+   await navigate();
+   notice.textContent='Thread deleted.';
+  } finally {deletingThread=false;deleteCancel.disabled=false;}
+ },q('#delete-thread-status'));
+};
 async function start() {
+ const startup=performance.now();
  const {data,error}=await client.auth.getUser();
  if(error||!data.user) {
   notice.textContent='';
@@ -363,7 +404,7 @@ async function start() {
   online.hidden=count===null;
   if(count!==null) q('#online-label').textContent=count+' online';
  });
- await navigate();
+ if(await navigate()) recordReady(client,'Community',startup);
  window.addEventListener('hashchange',navigate);
  client.auth.onAuthStateChange((event,session)=>{
   if(event==='SIGNED_OUT'||(session?.user.id&&session.user.id!==activeUser)) {

@@ -82,6 +82,14 @@
 <section id="reports" hidden><a href="#feed">← Back to feed</a><h2>Reported content</h2><div id="reports-list"></div></section>
 </div>
 </main>
+<dialog id="delete-thread-dialog" aria-labelledby="delete-thread-title">
+  <form id="delete-thread-form">
+    <h2 id="delete-thread-title">Delete this thread?</h2>
+    <p>This permanently removes the thread, its replies, and any screenshot.</p>
+    <p id="delete-thread-status" role="status"></p>
+    <div class="form-row"><button type="button" id="delete-thread-cancel" autofocus>Cancel</button><button class="danger" type="submit">Delete thread</button></div>
+  </form>
+</dialog>
 <dialog id="report-dialog"><form id="report-form"><h2>Report content</h2><label>Reason<select name="reason"><option>Sensitive information</option><option>Spam</option><option>Harassment</option><option>Other</option></select></label><div class="form-row"><button type="button" id="report-cancel">Cancel</button><button class="accent" type="submit">Submit report</button></div><p id="report-status" role="status"></p></form></dialog>
 </body>
 </html>

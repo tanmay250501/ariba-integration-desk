@@ -1,3 +1,4 @@
+import { recordReady } from './telemetry.js';
 import { trackPresence } from './presence.js';
 import { readCopy,applyCopy } from './copy.js';
 import { showRecovery } from './recovery.js';
@@ -65,6 +66,7 @@ async function start() {
     window.updateWorkspaceCopy();
   }).catch(()=>{});
   async function openAccount(session) {
+    const startup=performance.now();
     const {data,error}=await client.auth.getUser();
     if (error||!data.user||data.user.id!==session.user.id) throw Error('Your session could not be verified. Please sign in again.');
     const user=data.user;
@@ -84,6 +86,7 @@ async function start() {
     };
     const evidence=accountEvidence(client,user.id);
     await loadTracker(storage,evidence);
+    recordReady(client,'Workspace',startup);
     document.querySelector('#community-feed-link').hidden=false;
     window.updateWorkspaceCopy?.();
     const stopPresence=trackPresence(client);

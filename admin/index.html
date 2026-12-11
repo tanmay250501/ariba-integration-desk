@@ -30,7 +30,7 @@
     </section>
     <div id="console" hidden>
       <nav class="section-nav" aria-label="Owner console sections">
-        <a href="#activity">Activity</a><a href="#accounts">Accounts</a><a href="#settings">Workspace settings</a><a href="#audit-panel">Audit log</a>
+        <a href="#activity">Activity</a><a href="#site-health">Site health</a><a href="#accounts">Accounts</a><a href="#settings">Workspace settings</a><a href="#audit-panel">Audit log</a>
       </nav>
       <div id="activity">
         <section class="metrics" aria-label="Account totals">
@@ -39,11 +39,19 @@
         </section>
         <section class="panel"><h2>Workspace activity</h2><p>Unique accounts active each day over the last 14 days, in UTC.</p><p id="activity-summary" class="activity-summary"></p><div id="chart" class="chart"></div></section>
       </div>
+      <section class="panel" id="site-health" aria-labelledby="health-title">
+        <div class="section-heading"><div><h2 id="health-title">Site health</h2><p>Live database check and signed-in browser timings from the last 24 hours.</p></div><button id="refresh-health" type="button">Refresh</button></div>
+        <p id="health-status" class="account-results" role="status">Waiting for the first check…</p>
+        <div id="health-metrics" class="metrics"></div>
+        <h3>Page performance</h3>
+        <p>Ready time measures app initialization. First byte measures the page response. Timings are collected as people use the site.</p>
+        <div class="table-wrap"><table class="admin-responsive"><thead><tr><th scope="col">Page</th><th scope="col">Samples</th><th scope="col">Median ready</th><th scope="col">95th percentile ready</th><th scope="col">Median first byte</th></tr></thead><tbody id="health-timings"></tbody></table></div>
+      </section>
       <section class="panel" id="accounts">
         <div class="section-heading"><div><h2>Accounts</h2><p>View sign-in history, account status, and storage usage.</p></div><button id="refresh-overview" type="button">Refresh</button></div>
         <form id="search"><label>Search by email<input type="search" name="email" maxlength="160"></label><button>Search</button></form>
         <p id="account-results" class="account-results"></p>
-        <div class="table-wrap"><table><thead><tr><th>Account</th><th>Status</th><th>Created</th><th>Last sign-in</th><th>Last active</th><th>Database</th><th>Attachments</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+        <div class="table-wrap"><table class="admin-responsive"><thead><tr><th>Account</th><th>Status</th><th>Created</th><th>Last sign-in</th><th>Last active</th><th>Database</th><th>Attachments</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
         <div class="actions" id="paging"></div>
         <h3>Storage by account</h3>
         <p>Largest accounts on this page. Purple shows workspace records and teal shows attachments.</p>

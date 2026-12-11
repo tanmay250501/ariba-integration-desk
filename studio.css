@@ -432,3 +432,33 @@ button[aria-busy="true"] { cursor:progress; }
  .project-tool-dialog .tool-remove button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
  .project-tool-dialog #comparison-result{min-width:0;overflow-wrap:anywhere}
 }
+
+.main,.grid>*,.panel,.formbody>*,.tablewrap{min-width:0}
+.formbody{grid-template-columns:repeat(2,minmax(0,1fr))}
+.formbody :is(p,label,li),.template,.queue-row,.points-help{overflow-wrap:anywhere}
+.formbottom .actions{flex-wrap:wrap}
+.tablewrap{max-width:100%}
+.tree-item>div{min-width:0}
+.tree-item [data-edit]{white-space:normal;overflow-wrap:anywhere;text-align:left}
+@media(max-width:760px){
+ .main > main{padding-bottom:max(84px,env(safe-area-inset-bottom))}
+ .main>header{gap:6px}
+ .main>header>div{flex:1}
+ .main>header #header-new{flex:none;min-height:44px;padding-inline:9px;white-space:nowrap}
+ .main>header #menu{flex:none;min-width:44px;min-height:44px}
+ .workspace-back{flex:none}
+ .formbody{grid-template-columns:minmax(0,1fr)}
+ dialog[open]{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
+ .shell :is(input,select,textarea),body > dialog :is(input,select,textarea),.assistant-panel :is(input,select,textarea),#account-gate :is(input,select,textarea){font-size:16px}
+ :is(dialog,#account-gate) :is(input,select,textarea){min-width:0}
+ .filterbar>*{max-width:100%;min-width:0}
+ .filterbar input{flex:1 1 100%;width:100%}
+ .filterbar select{flex:1 1 135px}
+ .assistant-toggle{bottom:max(14px,env(safe-area-inset-bottom))}
+}
+@media(max-width:400px){
+ .main>header #crumb{font-size:13px}
+ .main>header #header-new{font-size:12px}
+ .workspace-back{font-size:12px;padding-inline:6px;margin-inline-end:5px}
+ .responsive-records .tree-item{padding-inline-start:calc(var(--depth)*3px)}
+}

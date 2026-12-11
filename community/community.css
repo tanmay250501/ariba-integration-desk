@@ -100,3 +100,19 @@ dialog::backdrop{background:#160b26a8}
  0%,100%{opacity:1;box-shadow:0 0 0 0 #22845175}
  55%{opacity:.65;box-shadow:0 0 0 5px #22845100}
 }
+
+.thread-back{display:inline-flex;align-items:center;min-height:36px;font-weight:650}
+.actions .hint{flex:1 1 160px}
+.danger,.danger-outline{border-color:#dfaab5;color:#8d2541;background:#fff2f5}
+.danger:hover,.danger-outline:hover{border-color:#ae405c;background:#fce2e9}
+.entry .meta,.entry .identity{min-width:0}
+.compose input[type=file]{max-width:100%}
+#delete-thread-status:empty{display:none}
+@media(max-width:780px){
+ .community-title{align-items:flex-start}
+ .stream-heading h2{min-width:0}
+ .card-labels{flex:1 1 100%;margin-left:0}
+ .actions button,.feed-tabs button,.stream-heading button{min-height:44px}
+ :is(input,textarea,select){font-size:16px;min-width:0}
+ .thread .entry{padding:12px}
+}

@@ -85,3 +85,19 @@ td{font-size:.88rem}
 #account-actions,#detail h3{margin-top:14px}
 .audit li{padding:6px 0;overflow-wrap:anywhere}
 @media(max-width:540px){.top{font-size:.85rem}.top>div{justify-content:flex-end}.section-heading{align-items:center}}
+
+#health-metrics{margin:.8rem 0 1rem}
+#health-status{overflow-wrap:anywhere}
+#collections button,#attachments button{max-width:100%;overflow-wrap:anywhere;text-align:left}
+@media(max-width:760px){
+ input,textarea,select{font-size:16px;min-width:0;max-width:100%}
+ #search label{flex:1;min-width:0}
+ .table-wrap:has(.admin-responsive){border:0;overflow:visible}
+ .admin-responsive,.admin-responsive tbody{display:block;width:100%}
+ .admin-responsive thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .admin-responsive tbody{display:grid;gap:10px}
+ .admin-responsive tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:11px;border:1px solid var(--line);border-radius:8px}
+ .admin-responsive td{min-width:0;padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
+ .admin-responsive td:first-child,.admin-responsive td:last-child:not([data-label]){grid-column:1/-1;min-width:0}
+ .admin-responsive td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:.73rem;font-weight:650}
+}

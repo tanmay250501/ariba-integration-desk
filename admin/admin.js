@@ -12,6 +12,7 @@ const confirmation = q('#confirm');
 const timestamp = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
 const dayTime = value => value ? timestamp.format(new Date(value)) : '—';
 let factorId, current, account, pendingAction, preview, expiry, stopPresence;
+let healthTimer, healthInFlight=false, healthRevision=0;
 let search = '', offset = 0, rows = 0, images = 0;
 
 function el(tag,text) {
@@ -43,6 +44,11 @@ function closeAccount() {
 }
 function lockConsole(message) {
   clearTimeout(expiry);
+  clearInterval(healthTimer);
+  healthRevision++;
+  q('#health-metrics').replaceChildren();
+  q('#health-timings').replaceChildren();
+  q('#health-status').textContent='Waiting for the first check…';
   stopPresence?.();
   q('#admin-online').textContent='—';
   current=null;
@@ -149,6 +155,7 @@ async function loadOverview() {
     const cell=el('td');
     cell.append(button('Inspect',()=>openAccount(user)));
     row.append(cell);
+    labelCells(row,['Account','Status','Created','Last sign-in','Last active','Database','Attachments']);
     return row;
   }));
   if(!data.users.length) {
@@ -161,6 +168,43 @@ async function loadOverview() {
   storageChart(data.users);
   list(q('#audit'),data.audit.map(entry=>dayTime(entry.at)+' · '+entry.action.replaceAll('_',' ')+(entry.subject?' · '+entry.subject:'')),'No admin actions yet.');
 }
+function labelCells(row,labels) {
+  labels.forEach((label,index)=>{row.cells[index].dataset.label=label;});
+}
+async function loadHealth() {
+  if(!current||healthInFlight) return;
+  const revision=healthRevision;
+  const started=performance.now();
+  healthInFlight=true;
+  try {
+    const health=unwrap(await client.rpc('ariba_site_health'));
+    if(revision!==healthRevision||!current) return;
+    const duration=Math.round(performance.now()-started);
+    q('#health-status').textContent='Database responded · '+duration+' ms round trip · Checked '+dayTime(health.checked_at);
+    q('#health-metrics').replaceChildren(...[
+      ['New threads',health.posts_24h,'Last 24 hours'],['Replies',health.replies_24h,'Last 24 hours'],
+      ['Open reports',health.open_reports,'Awaiting moderation']
+    ].map(([label,value,hint])=>{
+      const metric=el('div');
+      metric.className='metric';
+      metric.append(el('span',label),el('strong',value),el('small',hint));
+      return metric;
+    }));
+    const timings=q('#health-timings');
+    timings.replaceChildren();
+    for(const name of ['Workspace','Community']) {
+      const sample=health.timings.find(entry=>entry.surface===name);
+      const ms=value=>value==null?'—':value+' ms';
+      const row=el('tr');
+      row.append(...[name,sample?.samples??0,ms(sample?.median_ready),ms(sample?.p95_ready),ms(sample?.median_ttfb)].map(value=>el('td',value)));
+      labelCells(row,['Page','Samples','Median ready','95th percentile ready','Median first byte']);
+      timings.append(row);
+    }
+  } catch {
+    if(revision===healthRevision&&current) q('#health-status').textContent='Site health check unavailable. Displayed metrics may be stale.';
+  } finally {healthInFlight=false;}
+}
+q('#refresh-health').onclick=event=>run(event.currentTarget,loadHealth);
 function accountState(user) {
   return user.owner?'Owner':user.deleting?'Deletion pending':user.locked?'Locked':user.email_confirmed_at?'Verified':'Unverified';
 }
@@ -306,6 +350,9 @@ q('#mfa').onsubmit=event=>{
     for(const [key,value] of Object.entries(copy)) if(q('#copy').elements.namedItem(key)) q('#copy').elements.namedItem(key).value=value;
     verify.hidden=true;
     dashboard.hidden=false;
+    clearInterval(healthTimer);
+    void loadHealth();
+    healthTimer=setInterval(()=>{if(!document.hidden) void loadHealth();},30000);
     stopPresence?.();
     stopPresence=trackPresence(client,count=>{q('#admin-online').textContent=count??'—';});
     clearTimeout(expiry);

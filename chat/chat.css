@@ -181,6 +181,6 @@ dialog form,dialog label{display:grid;gap:8px}dialog h2{margin-bottom:8px}.dialo
 @media(max-width:700px),(hover:none),(pointer:coarse){
  .bubble,.bubble.mine{padding-inline-end:44px}
  .message-tools,.mine .message-tools{position:absolute;top:0;right:0;left:auto;margin:0;padding:0;border:0;background:transparent}
- .message-tools :is(.quick-reactions,.more-reactions,[aria-label="Reply to message"]){display:none}
+ .bubble .message-tools :is(.quick-reactions,.more-reactions,[aria-label="Reply to message"]){display:none}
  .bubble .message-tools .message-menu-toggle{border:0!important;background:transparent;border-radius:8px;color:var(--muted);min-width:44px;min-height:44px}
 }

@@ -108,7 +108,8 @@ Deno.serve(async (req) => {
     } else if (input.action === "reset") {
       if (!user.email) return json({ error: "This account has no email address." }, 400);
       const mailer = createClient(url, key, { auth: { ...auth, flowType: "implicit" } });
-      const { error } = await mailer.auth.resetPasswordForEmail(user.email, { redirectTo: origin + "/" });
+      const captchaToken = typeof input.captchaToken === "string" ? input.captchaToken : undefined;
+      const { error } = await mailer.auth.resetPasswordForEmail(user.email, { redirectTo: origin + "/", captchaToken });
       if (error) return json({ error: "Supabase rejected the reset email. Check SMTP delivery and rate limits." }, 502);
       await record(target, "reset_requested");
     } else if (input.action === "delete") {

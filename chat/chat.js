@@ -18,6 +18,117 @@ const fileTypes={
 let room, roomSignature, memberSignature, openRevision=0, lastTyping=0;
 let shown=new Map(), fileDraft, sendDraft, memberRows=[], refreshing=false, sending=false;
 const composer=q('#message'), attachmentInput=q('#file');
+const sharedPanel=q('#shared-panel'), sharedSearch=q('#shared-search'), sharedStatus=q('#shared-status');
+const sharedList=q('#shared-list'), sharedMore=q('#shared-more');
+const emojiPicker=q('#emoji-picker'), emojiToggle=q('#emoji-toggle');
+const preview=q('#image-preview'), previewImage=q('#preview-image');
+const sharedFilters=[...sharedPanel.querySelectorAll('[data-kind]')];
+let sharedKind='all', sharedCursor, sharedRevision=0, sharedTimer;
+
+function setEmojiPicker(open) {
+ emojiPicker.hidden=!open;
+ emojiToggle.setAttribute('aria-expanded',String(open));
+ if(open)emojiPicker.firstElementChild.focus();
+}
+for(const [emoji,name] of [
+ ['😀','Grinning face'],['😄','Smiling face'],['😂','Laughing face'],['🙂','Slight smile'],
+ ['😊','Happy face'],['🤔','Thinking face'],['😅','Relieved smile'],['🙌','Celebration'],
+ ['👍','Thumbs up'],['👎','Thumbs down'],['👏','Clapping'],['🙏','Thanks'],
+ ['❤️','Heart'],['🎉','Party popper'],['🚀','Rocket'],['✅','Check mark'],
+ ['⚠️','Warning'],['❌','Cross mark'],['👀','Eyes'],['💡','Light bulb'],
+ ['🔧','Wrench'],['📎','Paperclip'],['📌','Pushpin'],['🔥','Fire']
+]) {
+ const choice=el('button',emoji);
+ choice.type='button';choice.title=name;choice.setAttribute('aria-label',name);
+ choice.onclick=()=>{
+  const {selectionStart:start,selectionEnd:end,value}=composer;
+  if(value.length-end+start+emoji.length<=composer.maxLength) {
+   composer.setRangeText(emoji,start,end,'end');
+   composer.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  setEmojiPicker(false);composer.focus();
+ };
+ emojiPicker.append(choice);
+}
+emojiToggle.onclick=()=>setEmojiPicker(emojiPicker.hidden);
+document.addEventListener('pointerdown',event=>{
+ if(!emojiPicker.hidden&&!emojiPicker.contains(event.target)&&!emojiToggle.contains(event.target))setEmojiPicker(false);
+});
+emojiPicker.addEventListener('keydown',event=>{
+ if(event.key==='Escape'){setEmojiPicker(false);emojiToggle.focus();}
+});
+
+function showView(shared) {
+ q('#chat-panel').hidden=shared;sharedPanel.hidden=!shared;
+ q('#chat-view').setAttribute('aria-pressed',String(!shared));
+ q('#shared-view').setAttribute('aria-pressed',String(shared));
+ setEmojiPicker(false);clearTimeout(sharedTimer);sharedRevision++;
+ if(shared)void loadShared();
+}
+q('#chat-view').onclick=()=>showView(false);
+q('#shared-view').onclick=()=>showView(true);
+
+async function loadShared(append=false) {
+ if(!room||sharedPanel.hidden)return;
+ const revision=++sharedRevision, selected=room.id;
+ if(!append) {
+  sharedList.replaceChildren();sharedMore.hidden=true;
+  sharedStatus.textContent='Loading shared files…';
+ }
+ try {
+  const rows=result(await client.rpc('ariba_chat_shared',{
+   room:selected,before_id:append?sharedCursor:null,keyword:sharedSearch.value,kind:sharedKind
+  }));
+  if(revision!==sharedRevision||selected!==room?.id)return;
+  const page=rows.slice(0,40);
+  sharedCursor=page.at(-1)?.id;
+  for(const file of page) {
+   const row=el('li',undefined,'shared-file');
+   const badge=el('span',(file.filename?.split('.').at(-1)||'File').slice(0,5).toUpperCase(),'shared-file-icon');
+   badge.setAttribute('aria-hidden','true');
+   const info=el('div',undefined,'shared-file-info');
+   const date=el('time',time.format(new Date(file.created_at)));date.dateTime=file.created_at;
+   const meta=el('p', (file.mine?'You':file.name)+' · ');
+   meta.append(date);
+   info.append(el('strong',file.filename||'Attachment'),meta);
+   const download=btn('↓ Download',()=>downloadFile(file),sharedStatus);
+   download.setAttribute('aria-label','Download '+(file.filename||'attachment'));
+   row.append(badge,info);
+   if(/[.](png|jpe?g|gif|webp)$/i.test(file.filename||'')) {
+    row.append(btn('Preview',async()=>{
+     const revision=openRevision;
+     const blob=result(await bucket.download(file.attachment));
+     if(revision!==openRevision||sharedPanel.hidden)return;
+     q('#preview-title').textContent=file.filename;
+     previewImage.alt=file.filename;
+     if(previewImage.src.startsWith('blob:'))URL.revokeObjectURL(previewImage.src);
+     previewImage.src=URL.createObjectURL(blob);
+     if(!preview.open)preview.showModal();
+    },sharedStatus));
+   }
+   row.append(download);sharedList.append(row);
+  }
+  sharedMore.hidden=rows.length<=40;
+  sharedStatus.textContent=sharedList.childElementCount?'':'No shared files match this view.';
+ } catch(error) {
+  if(revision===sharedRevision&&selected===room?.id)sharedStatus.textContent=error.message||'Shared files could not load.';
+ }
+}
+preview.addEventListener('close',()=>{
+ if(previewImage.src.startsWith('blob:'))URL.revokeObjectURL(previewImage.src);
+ previewImage.removeAttribute('src');
+});
+sharedMore.onclick=event=>run(event.currentTarget,()=>loadShared(true),sharedStatus);
+sharedSearch.oninput=()=>{
+ sharedRevision++;clearTimeout(sharedTimer);
+ sharedMore.hidden=true;
+ sharedTimer=setTimeout(()=>void loadShared(),250);
+};
+for(const filter of sharedFilters)filter.onclick=()=>{
+ sharedKind=filter.dataset.kind;
+ for(const choice of sharedFilters)choice.setAttribute('aria-pressed',String(choice===filter));
+ clearTimeout(sharedTimer);void loadShared();
+};
 
 function el(tag,text,className) {
  const e=document.createElement(tag);
@@ -84,15 +195,18 @@ function clearAttachment() {
 }
 function closeRoom() {
  openRevision++;
- room=null;lastTyping=0;
+ room=null;lastTyping=0;showView(false);sharedList.replaceChildren();
  q('#conversation').hidden=true;q('#no-room').hidden=false;q('#chat').classList.remove('open');
  q('#members-dialog').close();
+ if(preview.open)preview.close();
  q('#room-list [aria-current=true]')?.setAttribute('aria-current','false');
 }
 async function openRoom(group) {
  if(sending) return;
  openRevision++;
  room=group;
+ showView(false);sharedList.replaceChildren();sharedSearch.value='';sharedKind='all';
+ for(const choice of sharedFilters)choice.setAttribute('aria-pressed',String(choice.dataset.kind==='all'));
  shown=new Map();memberSignature=undefined;memberRows=[];lastTyping=0;sendDraft=null;
  messages.replaceChildren();
  composer.value='';clearAttachment();
@@ -110,13 +224,14 @@ function messageNode(message) {
  header.append(el('strong',message.mine?'You':message.name),date);
  wrapper.append(header);
  if(message.body) wrapper.append(el('p',message.body));
- if(message.attachment) wrapper.append(btn('↓ '+(message.filename||'Download file'),async()=>{
-  const blob=result(await bucket.download(message.attachment));
-  const url=URL.createObjectURL(blob), a=el('a');
-  a.href=url;a.download=message.filename||'attachment';a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),10000);
- }));
+ if(message.attachment) wrapper.append(btn('↓ '+(message.filename||'Download file'),()=>downloadFile(message)));
  return wrapper;
+}
+async function downloadFile(file) {
+ const blob=result(await bucket.download(file.attachment));
+ const url=URL.createObjectURL(blob), a=el('a');
+ a.href=url;a.download=file.filename||'attachment';a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
 function showMembers() {
  const signature=JSON.stringify(memberRows.map(m=>[m.id,m.online,m.name]));
@@ -233,8 +348,8 @@ q('#send').onsubmit=event=>{
  }
  const draft=sendDraft;
  run(event.submitter,async()=>{
-  sending=true;
-  for(const control of [composer,q('#attach'),q('#clear-file')])control.disabled=true;
+  sending=true;setEmojiPicker(false);
+  for(const control of [composer,emojiToggle,q('#attach'),q('#clear-file')])control.disabled=true;
   try {
    if(selected&&!draft.path) {
     const prepared=await write('prepare_file',{room:currentRoom,name:selected.file.name});
@@ -248,7 +363,7 @@ q('#send').onsubmit=event=>{
    messages.scrollTop=messages.scrollHeight;
   } finally {
    sending=false;
-   for(const control of [composer,q('#attach'),q('#clear-file')])control.disabled=false;
+   for(const control of [composer,emojiToggle,q('#attach'),q('#clear-file')])control.disabled=false;
   }
  });
 };

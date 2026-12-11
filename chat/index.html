@@ -29,6 +29,11 @@
 <div class="room-title"><h2 id="room-name"></h2><span id="member-status"></span></div>
 <button type="button" id="group-details">Members</button>
 </header>
+<div class="room-tabs" role="group" aria-label="Group view">
+<button type="button" id="chat-view" aria-pressed="true">Chat</button>
+<button type="button" id="shared-view" aria-pressed="false">Shared</button>
+</div>
+<div id="chat-panel" class="chat-panel">
 <button type="button" id="older" hidden>Load earlier messages</button>
 <div id="messages" class="messages" aria-label="Messages" tabindex="0"></div>
 <div id="typing" class="typing" role="status"></div>
@@ -37,11 +42,27 @@
 <textarea id="message" name="message" rows="2" maxlength="4000" placeholder="Write a message…"></textarea>
 <div class="compose-actions">
 <input type="file" id="file" class="sr-only" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip">
-<button type="button" id="attach">Attach file</button><span id="attachment"></span>
+<button type="button" id="emoji-toggle" aria-label="Choose emoji" aria-expanded="false" aria-controls="emoji-picker">☺ Emoji</button><button type="button" id="attach">Attach file</button><span id="attachment"></span>
 <button type="button" id="clear-file" hidden>Remove file</button>
 <button type="submit" class="primary">Send</button>
 </div>
 </form>
+<div id="emoji-picker" class="emoji-picker" role="group" aria-label="Emojis" hidden></div>
+</div>
+<section id="shared-panel" class="shared-panel" aria-labelledby="shared-heading" hidden>
+<div class="shared-heading"><h3 id="shared-heading">Shared files</h3><p>Documents and images shared in this group.</p></div>
+<div class="shared-tools">
+<div class="shared-filters" role="group" aria-label="File type">
+<button type="button" data-kind="all" aria-pressed="true">All files</button>
+<button type="button" data-kind="images" aria-pressed="false">Images</button>
+<button type="button" data-kind="files" aria-pressed="false">Documents &amp; other</button>
+</div>
+<input id="shared-search" type="search" aria-label="Search shared files by name" placeholder="Search files…" maxlength="180">
+</div>
+<p id="shared-status" role="status"></p>
+<ul id="shared-list"></ul>
+<button type="button" id="shared-more" hidden>Load more files</button>
+</section>
 </section>
 <section id="no-room" class="empty-conversation"><h2>Open a group to start chatting</h2><p>Create a group or accept an invitation from your list.</p></section>
 </div>
@@ -58,6 +79,11 @@
 </form>
 <p id="member-notice" role="status"></p>
 <div class="dialog-actions"><button id="leave" type="button" hidden>Leave group</button><button type="button" data-close="members-dialog">Done</button></div>
+</dialog>
+<dialog id="image-preview" aria-labelledby="preview-title">
+<h2 id="preview-title"></h2>
+<img id="preview-image" alt="">
+<div class="dialog-actions"><button type="button" data-close="image-preview">Close preview</button></div>
 </dialog>
 </body>
 </html>

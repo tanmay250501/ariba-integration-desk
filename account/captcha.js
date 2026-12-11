@@ -5,10 +5,22 @@ function loadTurnstile() {
  if(window.turnstile) return Promise.resolve(window.turnstile);
  widgetScript??=new Promise((resolve,reject)=>{
   const script=document.createElement('script');
-  script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  const finish=error=>{
+   clearTimeout(timeout);
+   delete window.aribaTurnstileReady;
+   document.removeEventListener('securitypolicyviolation',blocked);
+   if(error) {script.remove();reject(error);}
+   else resolve(window.turnstile);
+  };
+  const blocked=event=>{
+   if(event.blockedURI.startsWith('https://challenges.cloudflare.com')) finish(Error('The browser security policy blocked verification.'));
+  };
+  const timeout=setTimeout(()=>finish(Error('Verification did not respond.')),12000);
+  document.addEventListener('securitypolicyviolation',blocked);
+  window.aribaTurnstileReady=()=>finish();
+  script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?onload=aribaTurnstileReady&render=explicit';
   script.async=true;
-  script.onload=()=>window.turnstile?resolve(window.turnstile):reject(Error('Verification service unavailable.'));
-  script.onerror=()=>{script.remove();reject(Error('Verification service unavailable.'));};
+  script.onerror=()=>finish(Error('Could not download the verification script.'));
   document.head.append(script);
  }).catch(error=>{widgetScript=null;throw error;});
  return widgetScript;
@@ -16,7 +28,8 @@ function loadTurnstile() {
 
 export function createCaptcha(host,status) {
  let widget, provider, token='', generation=0, loading;
- const enabled=Boolean(turnstileSiteKey);
+ const sitekey=turnstileSiteKey;
+ const enabled=Boolean(sitekey);
  function start() {
   if(!enabled||widget!==undefined) return Promise.resolve();
   const revision=generation;
@@ -24,7 +37,7 @@ export function createCaptcha(host,status) {
    if(revision!==generation) return;
    provider=turnstile;
    widget=provider.render(host,{
-    sitekey:turnstileSiteKey,
+    sitekey,
     size:'flexible',
     'response-field':false,
     callback:value=>{token=value;},

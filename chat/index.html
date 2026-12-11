@@ -38,11 +38,13 @@
 <div id="messages" class="messages" aria-label="Messages" tabindex="0"></div>
 <div id="typing" class="typing" role="status"></div>
 <form id="send">
+<div id="reply-draft" class="reply-draft" hidden><p id="reply-copy"></p><button type="button" id="cancel-reply" aria-label="Cancel reply">✕</button></div>
+<div id="mention-picker" class="mention-picker" role="group" aria-label="Mention a group member" hidden></div>
 <label for="message" class="sr-only">Message</label>
 <textarea id="message" name="message" rows="2" maxlength="4000" placeholder="Write a message…"></textarea>
 <div class="compose-actions">
 <input type="file" id="file" class="sr-only" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip">
-<button type="button" id="emoji-toggle" aria-label="Choose emoji" aria-expanded="false" aria-controls="emoji-picker">☺ Emoji</button><button type="button" id="attach">Attach file</button><span id="attachment"></span>
+<button type="button" id="mention-toggle" aria-label="Mention a member" aria-controls="mention-picker" aria-expanded="false">@</button><button type="button" id="emoji-toggle" aria-label="Choose emoji" aria-expanded="false" aria-controls="emoji-picker">☺ Emoji</button><button type="button" id="attach">Attach file</button><span id="attachment"></span>
 <button type="button" id="clear-file" hidden>Remove file</button>
 <button type="submit" class="primary">Send</button>
 </div>
@@ -79,6 +81,11 @@
 </form>
 <p id="member-notice" role="status"></p>
 <div class="dialog-actions"><button id="leave" type="button" hidden>Leave group</button><button type="button" data-close="members-dialog">Done</button></div>
+</dialog>
+<dialog id="original-message" aria-labelledby="original-title">
+<h2 id="original-title">Original message</h2>
+<div id="original-content"></div>
+<div class="dialog-actions"><button type="button" data-close="original-message">Close</button></div>
 </dialog>
 <dialog id="image-preview" aria-labelledby="preview-title">
 <h2 id="preview-title"></h2>

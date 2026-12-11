@@ -15,6 +15,8 @@ const fileTypes={
  xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
  pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 };
+const reactionOptions=[['👍','Like'],['❤️','Love'],['😂','Laugh'],['🎉','Celebrate'],['👀','Looking'],['✅','Done']];
+let userId, replyDraft, mentionDraft=new Map(), mentionMatch, lastSeen, seenPending;
 let room, roomSignature, memberSignature, openRevision=0, lastTyping=0;
 let shown=new Map(), fileDraft, sendDraft, memberRows=[], refreshing=false, sending=false;
 const composer=q('#message'), attachmentInput=q('#file');
@@ -50,7 +52,7 @@ for(const [emoji,name] of [
  };
  emojiPicker.append(choice);
 }
-emojiToggle.onclick=()=>setEmojiPicker(emojiPicker.hidden);
+emojiToggle.onclick=()=>{closeMentions();setEmojiPicker(emojiPicker.hidden);};
 document.addEventListener('pointerdown',event=>{
  if(!emojiPicker.hidden&&!emojiPicker.contains(event.target)&&!emojiToggle.contains(event.target))setEmojiPicker(false);
 });
@@ -63,6 +65,7 @@ function showView(shared) {
  q('#chat-view').setAttribute('aria-pressed',String(!shared));
  q('#shared-view').setAttribute('aria-pressed',String(shared));
  setEmojiPicker(false);clearTimeout(sharedTimer);sharedRevision++;
+ closeMentions();
  if(shared)void loadShared();
 }
 q('#chat-view').onclick=()=>showView(false);
@@ -130,6 +133,114 @@ for(const filter of sharedFilters)filter.onclick=()=>{
  clearTimeout(sharedTimer);void loadShared();
 };
 
+const mentionPicker=q('#mention-picker'), mentionToggle=q('#mention-toggle');
+function closeMentions() {
+ mentionPicker.hidden=true;mentionMatch=null;
+ mentionToggle.setAttribute('aria-expanded','false');
+}
+function showMentions() {
+ const end=composer.selectionStart;
+ const match=composer.value.slice(0,end).match(/(?:^|\s)@([^@\n]{0,80})$/u);
+ if(!match||composer.selectionStart!==composer.selectionEnd){closeMentions();return;}
+ const people=memberRows.filter(person=>!person.mine&&person.name.toLowerCase().includes(match[1].toLowerCase())).slice(0,8);
+ if(!people.length){closeMentions();return;}
+ mentionMatch={start:end-match[1].length-1,end};
+ mentionPicker.replaceChildren(...people.map(person=>{
+  const choice=el('button',person.name);choice.type='button';
+  choice.onpointerdown=event=>event.preventDefault();
+  choice.onclick=()=>{
+   if(!mentionMatch)return;
+   const label='@'+person.name, {start,end}=mentionMatch;
+   if(composer.value.length-end+start+label.length+1>composer.maxLength)return;
+   composer.setRangeText(label+' ',start,end,'end');
+   mentionDraft.set(label,{id:person.id,label});
+   closeMentions();composer.focus();
+   composer.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  return choice;
+ }));
+ mentionPicker.hidden=false;mentionToggle.setAttribute('aria-expanded','true');
+}
+mentionToggle.onclick=()=>{
+ if(!mentionPicker.hidden){closeMentions();return;}
+ setEmojiPicker(false);
+ const start=composer.selectionStart,end=composer.selectionEnd;
+ const prefix=start>0&&!/\s/u.test(composer.value[start-1])?' @':'@';
+ if(composer.value.length-end+start+prefix.length>composer.maxLength)return;
+ composer.setRangeText(prefix,start,end,'end');composer.focus();showMentions();
+};
+composer.addEventListener('keydown',event=>{
+ if(mentionPicker.hidden)return;
+ if(event.key==='Escape'){event.preventDefault();closeMentions();}
+ if(event.key==='ArrowDown'){event.preventDefault();mentionPicker.firstElementChild?.focus();}
+});
+mentionPicker.addEventListener('keydown',event=>{
+ if(event.key==='Escape'){closeMentions();composer.focus();}
+ if(event.key==='ArrowDown'||event.key==='ArrowUp') {
+  event.preventDefault();
+  const next=event.key==='ArrowDown'?event.target.nextElementSibling:event.target.previousElementSibling;
+  (next||composer).focus();
+ }
+});
+document.addEventListener('pointerdown',event=>{
+ if(!mentionPicker.contains(event.target)&&!mentionToggle.contains(event.target)&&event.target!==composer)closeMentions();
+});
+function setReply(message) {
+ replyDraft=message;sendDraft=null;
+ q('#reply-draft').hidden=!message;
+ q('#reply-copy').textContent=message?'Replying to '+(message.mine?'you':message.name)+' · '+(message.body||message.filename||'Attachment').slice(0,100):'';
+}
+q('#cancel-reply').onclick=()=>{setReply(null);composer.focus();};
+function appendTaggedText(parent,body,tags) {
+ let rest=body;
+ while(rest) {
+  const hit=tags.map(tag=>({tag,index:rest.indexOf(tag.label)})).filter(hit=>hit.index>=0)
+   .sort((a,b)=>a.index-b.index||b.tag.label.length-a.tag.label.length)[0];
+  if(!hit){parent.append(rest);break;}
+  parent.append(rest.slice(0,hit.index),el('span',hit.tag.label,hit.tag.id===userId?'mention mention-me':'mention'));
+  rest=rest.slice(hit.index+hit.tag.label.length);
+ }
+}
+async function openOriginal(id) {
+ const existing=messages.querySelector('[data-message-id="'+id+'"]');
+ if(existing){
+  existing.scrollIntoView({block:'nearest'});existing.focus({preventScroll:true});return;
+ }
+ const revision=openRevision;
+ const data=await read(room.id,(BigInt(id)+1n).toString());
+ if(revision!==openRevision)return;
+ const original=data.messages.find(item=>item.id===id);
+ if(!original)throw Error('The original message is no longer available.');
+ const content=q('#original-content'), body=el('p');
+ appendTaggedText(body,original.body||'',original.mentions||[]);
+ content.replaceChildren(el('strong',original.mine?'You':original.name),body);
+ if(original.attachment)content.append(btn(original.filename||'Download attachment',()=>downloadFile(original)));
+ q('#original-message').showModal();
+}
+function reactionButton(message,emoji,name,active,count) {
+ const b=btn(emoji+(count?' '+count:''),async()=>{
+  const picker=b.closest('details');if(picker)picker.open=false;
+  if(!room)return;
+  const selected=room.id, revision=openRevision;
+  await write('react',{room:selected,message:message.id,emoji,active:!active});
+  const data=await read(selected,(BigInt(message.id)+1n).toString());
+  const current=data.messages.find(item=>item.id===message.id);
+  const wrapper=shown.get(message.id);
+  if(revision===openRevision&&current&&wrapper)updateReactions(wrapper,current);
+ });
+ b.title=name;b.setAttribute('aria-label',name+(count?', '+count+' reactions':''));b.setAttribute('aria-pressed',String(active));
+ return b;
+}
+function updateReactions(wrapper,message) {
+ const reactions=message.reactions||[], signature=JSON.stringify(reactions);
+ if(wrapper.dataset.reactions===signature)return;
+ wrapper.dataset.reactions=signature;
+ const host=wrapper.querySelector('.message-reactions');
+ host.replaceChildren(...reactions.map(r=>reactionButton(message,r.emoji,reactionOptions.find(([emoji])=>emoji===r.emoji)?.[1]||'Reaction',r.mine,r.count)));
+ const picker=wrapper.querySelector('.reaction-options');
+ picker.replaceChildren(...reactionOptions.map(([emoji,name])=>reactionButton(message,emoji,name,Boolean(reactions.find(r=>r.emoji===emoji&&r.mine)))));
+}
+
 function el(tag,text,className) {
  const e=document.createElement(tag);
  if(text!==undefined)e.textContent=text;
@@ -164,7 +275,7 @@ function avatar(title) {
 }
 async function showGroups() {
  const groups=await read();
- const signature=JSON.stringify(groups.map(({id,name,accepted,owned})=>[id,name,accepted,owned]));
+ const signature=JSON.stringify(groups.map(({id,name,accepted,owned,unread_mentions})=>[id,name,accepted,owned,unread_mentions]));
  if(signature===roomSignature) return;
  roomSignature=signature;
  const list=q('#room-list');
@@ -175,6 +286,7 @@ async function showGroups() {
    b.className='group-row';b.dataset.group=group.id;
    b.setAttribute('aria-current',String(group.id===room?.id));
    b.append(avatar(group.name),el('span',group.name));
+   if(group.unread_mentions)b.append(el('span','@ '+group.unread_mentions,'mention-count'));
    list.append(b);
   } else {
    const invite=el('div',undefined,'invite-card');
@@ -195,7 +307,7 @@ function clearAttachment() {
 }
 function closeRoom() {
  openRevision++;
- room=null;lastTyping=0;showView(false);sharedList.replaceChildren();
+ room=null;lastTyping=0;setReply(null);closeMentions();mentionDraft.clear();showView(false);sharedList.replaceChildren();
  q('#conversation').hidden=true;q('#no-room').hidden=false;q('#chat').classList.remove('open');
  q('#members-dialog').close();
  if(preview.open)preview.close();
@@ -204,7 +316,7 @@ function closeRoom() {
 async function openRoom(group) {
  if(sending) return;
  openRevision++;
- room=group;
+ room=group;lastSeen=undefined;seenPending=undefined;setReply(null);closeMentions();mentionDraft.clear();
  showView(false);sharedList.replaceChildren();sharedSearch.value='';sharedKind='all';
  for(const choice of sharedFilters)choice.setAttribute('aria-pressed',String(choice.dataset.kind==='all'));
  shown=new Map();memberSignature=undefined;memberRows=[];lastTyping=0;sendDraft=null;
@@ -219,12 +331,23 @@ async function openRoom(group) {
 }
 function messageNode(message) {
  const wrapper=el('article',undefined,'bubble'+(message.mine?' mine':''));
+ wrapper.dataset.messageId=message.id;wrapper.tabIndex=-1;
  const header=el('header');
  const date=el('time',time.format(new Date(message.created_at)));date.dateTime=message.created_at;
  header.append(el('strong',message.mine?'You':message.name),date);
  wrapper.append(header);
- if(message.body) wrapper.append(el('p',message.body));
+ if(message.reply){const quote=btn('↪ '+message.reply.name+' · '+message.reply.excerpt,()=>openOriginal(message.reply.id));quote.className='quoted-message';wrapper.append(quote);}
+ if(message.body){const body=el('p');appendTaggedText(body,message.body,message.mentions||[]);wrapper.append(body);}
  if(message.attachment) wrapper.append(btn('↓ '+(message.filename||'Download file'),()=>downloadFile(message)));
+ const tools=el('div',undefined,'message-tools');
+ const reactions=el('div',undefined,'message-reactions');
+ const menu=el('details',undefined,'reaction-menu');
+ const trigger=el('summary','☺');trigger.setAttribute('aria-label','React to message');
+ menu.append(trigger,el('div',undefined,'reaction-options'));
+ tools.append(reactions,btn('↪ Reply',async()=>{
+  if(!sending){setReply(message);composer.focus();}
+ }),menu);
+ wrapper.append(tools);updateReactions(wrapper,message);
  return wrapper;
 }
 async function downloadFile(file) {
@@ -261,13 +384,25 @@ async function refreshRoom(initial=false,before=null) {
  const copy=typing.length>2?typing.length+' people are typing…':typing.length===2?typing.join(' and ')+' are typing…':typing.length===1?typing[0]+' is typing…':'';
  if(q('#typing').textContent!==copy)q('#typing').textContent=copy;
  if(q('#members-dialog').open) showMembers();
+ for(const message of data.messages) {
+  const existing=shown.get(message.id);
+  if(existing)updateReactions(existing,message);
+ }
+ const latest=data.messages.at(-1)?.id;
+ if(!before&&latest&&!document.hidden&&sharedPanel.hidden&&latest!==lastSeen&&latest!==seenPending) {
+  seenPending=latest;
+  write('seen',{room:room.id,message:latest}).then(()=>{
+   if(revision===openRevision)lastSeen=latest;
+  }).catch(()=>{}).finally(()=>{if(revision===openRevision&&seenPending===latest)seenPending=undefined;});
+ }
  const unseen=data.messages.filter(message=>!shown.has(message.id));
  const bottom=messages.scrollHeight-messages.scrollTop-messages.clientHeight<70;
  if(unseen.length) {
   const oldHeight=messages.scrollHeight;
-  if(before) messages.prepend(...unseen.map(messageNode));
-  else messages.append(...unseen.map(messageNode));
-  for(const message of unseen) shown.set(message.id,message);
+  const nodes=unseen.map(messageNode);
+  if(before) messages.prepend(...nodes);
+  else messages.append(...nodes);
+  unseen.forEach((message,index)=>shown.set(message.id,nodes[index]));
   if(before) messages.scrollTop+=messages.scrollHeight-oldHeight;
   else if(initial||bottom)messages.scrollTop=messages.scrollHeight;
  }
@@ -334,6 +469,7 @@ attachmentInput.onchange=()=>{
  q('#attachment').textContent=file.name;q('#clear-file').hidden=false;status.textContent='';
 };
 composer.oninput=()=>{
+ showMentions();
  if(!room||!composer.value.trim()||Date.now()-lastTyping<2500)return;
  lastTyping=Date.now();
  write('typing',{room:room.id}).catch(()=>{});
@@ -347,9 +483,10 @@ q('#send').onsubmit=event=>{
   sendDraft={id:crypto.randomUUID(),body,file:selected,path:sendDraft?.file===selected?sendDraft.path:undefined};
  }
  const draft=sendDraft;
+ const reply=replyDraft?.id, mentions=[...mentionDraft.values()].filter(tag=>body.includes(tag.label)).slice(0,15);
  run(event.submitter,async()=>{
-  sending=true;setEmojiPicker(false);
-  for(const control of [composer,emojiToggle,q('#attach'),q('#clear-file')])control.disabled=true;
+  sending=true;setEmojiPicker(false);closeMentions();
+  for(const control of [composer,emojiToggle,mentionToggle,q('#cancel-reply'),q('#attach'),q('#clear-file')])control.disabled=true;
   try {
    if(selected&&!draft.path) {
     const prepared=await write('prepare_file',{room:currentRoom,name:selected.file.name});
@@ -357,13 +494,13 @@ q('#send').onsubmit=event=>{
     catch(error) {await bucket.remove([prepared.path]).catch(()=>{});throw error;}
     draft.path=prepared.path;
    }
-   await write('send',{room:currentRoom,body,attachment:draft.path,request_id:draft.id});
-   composer.value='';clearAttachment();
+   await write('send',{room:currentRoom,body,attachment:draft.path,request_id:draft.id,reply_to:reply,mentions});
+   composer.value='';clearAttachment();setReply(null);mentionDraft.clear();
    await refreshRoom();
    messages.scrollTop=messages.scrollHeight;
   } finally {
    sending=false;
-   for(const control of [composer,emojiToggle,q('#attach'),q('#clear-file')])control.disabled=false;
+   for(const control of [composer,emojiToggle,mentionToggle,q('#cancel-reply'),q('#attach'),q('#clear-file')])control.disabled=false;
   }
  });
 };
@@ -379,6 +516,7 @@ async function pulse() {
 async function start() {
  const {data,error}=await client.auth.getUser();
  if(error||!data.user) {status.textContent='';q('#signed-out').hidden=false;return;}
+ userId=data.user.id;
  await showGroups();q('#chat').hidden=false;status.textContent='';
  const stopPresence=trackPresence(client);
  const timer=setInterval(()=>void pulse(),3000);

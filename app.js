@@ -485,8 +485,15 @@ document.addEventListener('click',async event=>{
  if(button.id==='workspace-back') backFromView();
  if(button.hasAttribute('data-item-back')) backFromItem();
  if(button.hasAttribute('data-close')&&confirmItemNavigation()) dialog.close();
- if(button.id==='nav-scrim') { closeNavigation(); document.querySelector('#menu').focus(); }
- if(button.id==='menu') button.setAttribute('aria-expanded',String(document.body.classList.toggle('nav-open')));
+ if(button.id==='nav-scrim'||button.id==='close-navigation') {
+  closeNavigation();
+  document.querySelector('#menu').focus({preventScroll:true});
+ }
+ if(button.id==='menu') {
+  const open=document.body.classList.toggle('nav-open');
+  button.setAttribute('aria-expanded',String(open));
+  if(open) document.querySelector('#close-navigation').focus({preventScroll:true});
+ }
  if(button.id==='delete') {
   const children=records.some(record=>record.parentId===draft.id);
   const message=children?'Delete this item and move its sub-items up one level?':'Delete this item?';

@@ -481,3 +481,31 @@ button[aria-busy="true"] { cursor:progress; }
  .tree-child .tree-toggle-spacer::before{left:2px;width:9px}
  .tree-number{max-inline-size:40%}
 }
+
+/* Keep record titles in the widest column, regardless of the length of the next action. */
+.tracker-table-wrap{container:tracker / inline-size}
+.tracker-table{table-layout:fixed}
+.tracker-item-col{width:35%}
+.tracker-env-col{width:10%}
+.tracker-status-col,.tracker-priority-col{width:9%}
+.tracker-owner-col{width:10%}
+.tracker-next-col{width:17%}
+.tracker-actions-col{width:10%}
+.tracker-table th,.tracker-table td{vertical-align:top;overflow-wrap:anywhere}
+.tracker-table .tree-item{padding-inline-start:min(calc(var(--depth)*10px),32px)}
+.tracker-table .tree-copy{flex:1 1 auto;min-width:0}
+.tracker-table .tree-copy .textbtn{word-break:normal;overflow-wrap:break-word;max-width:100%}
+.tracker-table .tree-number{max-inline-size:40%}
+.tracker-table .card-actions button{margin-block-end:4px;max-width:100%;white-space:normal}
+@container tracker (max-width:960px){
+ .tracker-table,.tracker-table tbody{display:block;width:100%}
+ .tracker-table :is(thead,colgroup){display:none}
+ .tracker-table tbody{display:grid;gap:10px}
+ .tracker-table tbody tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px 14px;border:1px solid var(--border);border-radius:12px;padding:12px;background:#fff}
+ .tracker-table tbody td{display:block;padding:0;border:0;min-width:0;overflow-wrap:anywhere}
+ .tracker-table td[data-label]::before{content:attr(data-label);display:block;margin-bottom:3px;color:var(--muted);font-size:12px;font-weight:700}
+ .tracker-table .card-title,.tracker-table .card-wide,.tracker-table .card-actions{grid-column:1/-1}
+ .tracker-table .card-title{padding-bottom:8px;border-bottom:1px solid var(--border)}
+ .tracker-table .card-actions{display:flex;flex-wrap:wrap;gap:7px}
+ .tracker-table .tree-item{padding-inline-start:min(calc(var(--depth)*6px),24px)}
+}

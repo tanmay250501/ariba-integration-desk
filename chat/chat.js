@@ -17,6 +17,7 @@ const fileTypes={
 };
 const reactionOptions=[['👍','Like'],['❤️','Love'],['😂','Laugh'],['🎉','Celebrate'],['👀','Looking'],['✅','Done']];
 let userId, replyDraft, mentionDraft=new Map(), mentionMatch, lastSeen, seenPending;
+let groupsById=new Map();
 let room, roomSignature, memberSignature, openRevision=0, lastTyping=0;
 let shown=new Map(), fileDraft, sendDraft, memberRows=[], refreshing=false, sending=false;
 const composer=q('#message'), attachmentInput=q('#file');
@@ -61,6 +62,7 @@ emojiPicker.addEventListener('keydown',event=>{
 });
 
 function showView(shared) {
+ closeMessagePopover();
  q('#chat-panel').hidden=shared;sharedPanel.hidden=!shared;
  q('#chat-view').setAttribute('aria-pressed',String(!shared));
  q('#shared-view').setAttribute('aria-pressed',String(shared));
@@ -219,7 +221,7 @@ async function openOriginal(id) {
 }
 function reactionButton(message,emoji,name,active,count) {
  const b=btn(emoji+(count?' '+count:''),async()=>{
-  const picker=b.closest('details');if(picker)picker.open=false;
+  if(b.closest('#message-popover'))closeMessagePopover(true);
   if(!room)return;
   const selected=room.id, revision=openRevision;
   await write('react',{room:selected,message:message.id,emoji,active:!active});
@@ -231,14 +233,89 @@ function reactionButton(message,emoji,name,active,count) {
  b.title=name;b.setAttribute('aria-label',name+(count?', '+count+' reactions':''));b.setAttribute('aria-pressed',String(active));
  return b;
 }
+const messagePopover=q('#message-popover');
+let popoverTrigger, noticeTimer;
+function chatNotice(text) {
+ const notice=q('#chat-notice');
+ notice.textContent=text;
+ clearTimeout(noticeTimer);
+ noticeTimer=setTimeout(()=>{notice.textContent='';},3500);
+}
+function closeMessagePopover(restoreFocus=false) {
+ if(!popoverTrigger)return;
+ const trigger=popoverTrigger;
+ popoverTrigger=null;
+ trigger.setAttribute('aria-expanded','false');
+ messagePopover.hidden=true;
+ messagePopover.replaceChildren();
+ if(restoreFocus&&trigger.isConnected)trigger.focus({preventScroll:true});
+}
+function showMessagePopover(trigger,label,choices) {
+ if(popoverTrigger===trigger){closeMessagePopover(true);return;}
+ closeMessagePopover();
+ popoverTrigger=trigger;
+ trigger.setAttribute('aria-expanded','true');
+ messagePopover.setAttribute('aria-label',label);
+ messagePopover.classList.toggle('reaction-popover',label==='More reactions');
+ messagePopover.replaceChildren(...choices);
+ messagePopover.hidden=false;
+ const {right,top,bottom}=trigger.getBoundingClientRect();
+ const {offsetWidth:width,offsetHeight:height}=messagePopover;
+ const x=Math.max(8,Math.min(innerWidth-width-8,right-width));
+ const y=bottom+height+14<=innerHeight?bottom+6:Math.max(8,top-height-6);
+ messagePopover.style.left=x+'px';
+ messagePopover.style.top=y+'px';
+ choices[0]?.focus({preventScroll:true});
+}
+document.addEventListener('pointerdown',event=>{
+ if(popoverTrigger&&!messagePopover.contains(event.target)&&!popoverTrigger.contains(event.target))closeMessagePopover();
+});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&popoverTrigger){event.preventDefault();closeMessagePopover(true);}
+});
+messages.addEventListener('scroll',()=>closeMessagePopover());
+window.addEventListener('resize',()=>closeMessagePopover());
+
+function replyTo(message) {
+ if(!sending){setReply(message);composer.focus();}
+}
+function openMessageActions(trigger,message) {
+ const item=(icon,label,action)=>{
+  const choice=btn('',async()=>{closeMessagePopover(true);await action();});
+  const glyph=el('span',icon,'action-icon');glyph.setAttribute('aria-hidden','true');
+  choice.append(glyph,el('span',label));return choice;
+ };
+ const actions=[
+  item('↩','Reply in chat',()=>replyTo(message)),
+  item('↗','Copy message link',async()=>{
+   const url=new URL(location.pathname,location.origin);
+   url.hash=new URLSearchParams({group:room.id,message:message.id}).toString();
+   await navigator.clipboard.writeText(url.href);chatNotice('Message link copied.');
+  })
+ ];
+ if(message.body)actions.push(item('▤','Copy message text',async()=>{
+  await navigator.clipboard.writeText(message.body);chatNotice('Message text copied.');
+ }));
+ if(message.attachment)actions.push(item('↓','Download attachment',()=>downloadFile(message)));
+ showMessagePopover(trigger,'Message actions',actions);
+}
+function iconButton(symbol,label) {
+ const control=el('button',symbol);control.type='button';control.title=label;
+ control.setAttribute('aria-label',label);
+ return control;
+}
 function updateReactions(wrapper,message) {
  const reactions=message.reactions||[], signature=JSON.stringify(reactions);
  if(wrapper.dataset.reactions===signature)return;
  wrapper.dataset.reactions=signature;
  const host=wrapper.querySelector('.message-reactions');
  host.replaceChildren(...reactions.map(r=>reactionButton(message,r.emoji,reactionOptions.find(([emoji])=>emoji===r.emoji)?.[1]||'Reaction',r.mine,r.count)));
- const picker=wrapper.querySelector('.reaction-options');
- picker.replaceChildren(...reactionOptions.map(([emoji,name])=>reactionButton(message,emoji,name,Boolean(reactions.find(r=>r.emoji===emoji&&r.mine)))));
+ const quick=wrapper.querySelector('.quick-reactions');
+ const focusedIndex=[...quick.children].indexOf(document.activeElement);
+ const makeChoice=([emoji,name])=>reactionButton(message,emoji,name,Boolean(reactions.find(r=>r.emoji===emoji&&r.mine)));
+ quick.replaceChildren(...reactionOptions.slice(0,4).map(makeChoice));
+ if(focusedIndex>=0)quick.children[focusedIndex]?.focus({preventScroll:true});
+ wrapper.querySelector('.more-reactions').onclick=event=>showMessagePopover(event.currentTarget,'More reactions',reactionOptions.map(makeChoice));
 }
 
 function el(tag,text,className) {
@@ -275,6 +352,7 @@ function avatar(title) {
 }
 async function showGroups() {
  const groups=await read();
+ groupsById=new Map(groups.filter(group=>group.accepted).map(group=>[group.id,group]));
  const signature=JSON.stringify(groups.map(({id,name,accepted,owned,unread_mentions})=>[id,name,accepted,owned,unread_mentions]));
  if(signature===roomSignature) return;
  roomSignature=signature;
@@ -306,6 +384,7 @@ function clearAttachment() {
  q('#clear-file').hidden=true;
 }
 function closeRoom() {
+ closeMessagePopover();
  openRevision++;
  room=null;lastTyping=0;setReply(null);closeMentions();mentionDraft.clear();showView(false);sharedList.replaceChildren();
  q('#conversation').hidden=true;q('#no-room').hidden=false;q('#chat').classList.remove('open');
@@ -315,6 +394,7 @@ function closeRoom() {
 }
 async function openRoom(group) {
  if(sending) return;
+ closeMessagePopover();
  openRevision++;
  room=group;lastSeen=undefined;seenPending=undefined;setReply(null);closeMentions();mentionDraft.clear();
  showView(false);sharedList.replaceChildren();sharedSearch.value='';sharedKind='all';
@@ -340,14 +420,16 @@ function messageNode(message) {
  if(message.body){const body=el('p');appendTaggedText(body,message.body,message.mentions||[]);wrapper.append(body);}
  if(message.attachment) wrapper.append(btn('↓ '+(message.filename||'Download file'),()=>downloadFile(message)));
  const tools=el('div',undefined,'message-tools');
- const reactions=el('div',undefined,'message-reactions');
- const menu=el('details',undefined,'reaction-menu');
- const trigger=el('summary','☺');trigger.setAttribute('aria-label','React to message');
- menu.append(trigger,el('div',undefined,'reaction-options'));
- tools.append(reactions,btn('↪ Reply',async()=>{
-  if(!sending){setReply(message);composer.focus();}
- }),menu);
- wrapper.append(tools);updateReactions(wrapper,message);
+ tools.setAttribute('role','group');tools.setAttribute('aria-label','Message controls');
+ const more=iconButton('☺＋','More reactions');more.className='more-reactions';
+ const reply=iconButton('↩','Reply to message');reply.onclick=()=>replyTo(message);
+ const options=iconButton('⋯','Message actions');options.className='message-menu-toggle';
+ for(const control of [more,options]){
+  control.setAttribute('aria-controls','message-popover');control.setAttribute('aria-expanded','false');
+ }
+ options.onclick=event=>openMessageActions(event.currentTarget,message);
+ tools.append(el('div',undefined,'quick-reactions'),more,reply,options);
+ wrapper.append(el('div',undefined,'message-reactions'),tools);updateReactions(wrapper,message);
  return wrapper;
 }
 async function downloadFile(file) {
@@ -518,6 +600,16 @@ async function start() {
  if(error||!data.user) {status.textContent='';q('#signed-out').hidden=false;return;}
  userId=data.user.id;
  await showGroups();q('#chat').hidden=false;status.textContent='';
+ const target=new URLSearchParams(location.hash.slice(1));
+ if(target.has('group')) {
+  const linkedGroup=groupsById.get(target.get('group'));
+  const message=target.get('message');
+  if(!linkedGroup)status.textContent='This message is available to members of its group.';
+  else if(message&&/^\d{1,18}$/.test(message)) {
+   try {await openRoom(linkedGroup);await openOriginal(message);}
+   catch(error) {status.textContent=error.message||'The linked message could not open.';}
+  }
+ }
  const stopPresence=trackPresence(client);
  const timer=setInterval(()=>void pulse(),3000);
  document.addEventListener('visibilitychange',pulse);

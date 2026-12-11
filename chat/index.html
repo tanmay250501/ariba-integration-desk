@@ -28,6 +28,7 @@
 <button type="button" id="close-room" class="back">← Groups</button>
 <div class="room-title"><h2 id="room-name"></h2><span id="member-status"></span></div>
 <button type="button" id="group-details">Members</button>
+<button type="button" id="message-search" aria-label="Search this conversation" title="Search this conversation">Search</button>
 </header>
 <div class="room-tabs" role="group" aria-label="Group view">
 <button type="button" id="chat-view" aria-pressed="true">Chat</button>
@@ -41,7 +42,7 @@
 <div id="reply-draft" class="reply-draft" hidden><p id="reply-copy"></p><button type="button" id="cancel-reply" aria-label="Cancel reply">✕</button></div>
 <div id="mention-picker" class="mention-picker" role="group" aria-label="Mention a group member" hidden></div>
 <label for="message" class="sr-only">Message</label>
-<textarea id="message" name="message" rows="2" maxlength="4000" placeholder="Write a message…"></textarea>
+<textarea id="message" name="message" rows="1" maxlength="4000" placeholder="Write a message…"></textarea>
 <div class="compose-actions">
 <input type="file" id="file" class="sr-only" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip">
 <button type="button" id="mention-toggle" aria-label="Mention a member" aria-controls="mention-picker" aria-expanded="false">@</button><button type="button" id="emoji-toggle" aria-label="Choose emoji" aria-expanded="false" aria-controls="emoji-picker">☺ Emoji</button><button type="button" id="attach">Attach file</button><span id="attachment"></span>
@@ -84,6 +85,21 @@
 </dialog>
 <div id="message-popover" class="message-popover" role="group" hidden></div>
 <div id="chat-notice" class="chat-notice" role="status"></div>
+<dialog id="search-dialog" aria-labelledby="search-title">
+<h2 id="search-title">Search conversation</h2>
+<form id="search-messages"><label>Message or filename<input type="search" name="keyword" minlength="2" maxlength="120" required autocomplete="off" autofocus></label><button type="submit" class="primary">Search</button></form>
+<p id="search-notice" role="status"></p>
+<ul id="search-results"></ul>
+<div class="dialog-actions"><button id="search-more" type="button" hidden>More results</button><button type="button" data-close="search-dialog">Done</button></div>
+</dialog>
+<dialog id="edit-message" aria-labelledby="edit-message-title">
+<form id="edit-message-form">
+<h2 id="edit-message-title">Edit message</h2>
+<label>Message<textarea name="body" rows="4" maxlength="4000" autofocus></textarea></label>
+<p role="status"></p>
+<div class="dialog-actions"><button type="button" data-close="edit-message">Cancel</button><button type="submit" class="primary">Save changes</button></div>
+</form>
+</dialog>
 <dialog id="original-message" aria-labelledby="original-title">
 <h2 id="original-title">Original message</h2>
 <div id="original-content"></div>

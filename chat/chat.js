@@ -279,6 +279,67 @@ window.addEventListener('resize',()=>closeMessagePopover());
 function replyTo(message) {
  if(!sending){setReply(message);composer.focus();}
 }
+const searchDialog=q('#search-dialog'), searchForm=q('#search-messages'), searchRows=q('#search-results');
+const searchNotice=q('#search-notice'), searchMore=q('#search-more');
+let searchKeyword,searchCursor,searchRevision=0,editDraft;
+q('#message-search').onclick=()=>{
+ searchRevision++;searchForm.reset();searchRows.replaceChildren();
+ searchMore.hidden=true;searchNotice.textContent='';searchDialog.showModal();
+};
+searchDialog.addEventListener('close',()=>{searchRevision++;});
+async function findMessages(append=false) {
+ const revision=++searchRevision, group=room.id;
+ if(!append){searchKeyword=searchForm.elements.keyword.value.trim();searchRows.replaceChildren();}
+ searchMore.hidden=true;
+ if(searchKeyword.length<2){searchNotice.textContent='Enter at least two characters.';return;}
+ searchNotice.textContent='Searching…';
+ try {
+  const rows=result(await client.rpc('ariba_chat_search',{room:group,keyword:searchKeyword,before_id:append?searchCursor:null}));
+  if(revision!==searchRevision||group!==room?.id||!searchDialog.open)return;
+  const page=rows.slice(0,30);
+  for(const row of page) {
+   const entry=el('li');
+   const choice=btn('',async()=>{
+    searchDialog.close();showView(false);await openOriginal(row.id);
+   });
+   choice.append(el('strong',row.name),el('small',time.format(new Date(row.created_at))),el('span',row.excerpt));
+   entry.append(choice);searchRows.append(entry);
+  }
+  searchCursor=page.at(-1)?.id;searchMore.hidden=rows.length<=30;
+  searchNotice.textContent=searchRows.childElementCount?'':'No matching messages.';
+ } catch(error) {
+  if(revision===searchRevision)searchNotice.textContent=error.message||'Search is unavailable.';
+ }
+}
+searchForm.onsubmit=event=>{event.preventDefault();void findMessages();};
+searchMore.onclick=()=>void findMessages(true);
+
+const editDialog=q('#edit-message'), editForm=q('#edit-message-form');
+function editMessage(message) {
+ editDraft={...message,group:room.id};
+ editForm.elements.body.value=message.body;
+ editForm.querySelector('[role=status]').textContent='';
+ editDialog.showModal();
+}
+editForm.onsubmit=event=>{
+ event.preventDefault();
+ const draft=editDraft;
+ if(!draft||draft.group!==room?.id)return;
+ const notice=editForm.querySelector('[role=status]');
+ const body=editForm.elements.body.value.trim();
+ if(body===draft.body){editDialog.close();return;}
+ if(!body&&!draft.attachment){notice.textContent='Enter a message before saving.';return;}
+ run(event.submitter,async()=>{
+  const edited_at=result(await client.rpc('ariba_chat_edit',{room:draft.group,target_message:draft.id,new_body:body,
+   expected_body:draft.body,expected_edit:draft.edited_at||null}));
+  if(room?.id!==draft.group)return;
+  const updated={...draft,body,edited_at,mentions:(draft.mentions||[]).filter(tag=>body.includes(tag.label))};
+  const wrapper=shown.get(draft.id);
+  if(wrapper)updateMessageText(wrapper,updated);
+  editDialog.close();chatNotice('Message updated.');
+ },notice);
+};
+
 function openMessageActions(trigger,message) {
  const item=(icon,label,action)=>{
   const choice=btn('',async()=>{closeMessagePopover(true);await action();});
@@ -287,18 +348,41 @@ function openMessageActions(trigger,message) {
  };
  const actions=[
   item('↩','Reply in chat',()=>replyTo(message)),
+  item('+','Add reaction',()=>{
+   const reactions=JSON.parse(trigger.closest('.bubble').dataset.reactions||'[]');
+   showMessagePopover(trigger,'More reactions',reactionOptions.map(([emoji,name])=>
+    reactionButton(message,emoji,name,Boolean(reactions.find(r=>r.emoji===emoji&&r.mine)))));
+
+  }),
   item('↗','Copy message link',async()=>{
    const url=new URL(location.pathname,location.origin);
    url.hash=new URLSearchParams({group:room.id,message:message.id}).toString();
    await navigator.clipboard.writeText(url.href);chatNotice('Message link copied.');
   })
  ];
+ if(message.mine)actions.push(item('✎','Edit message',()=>editMessage(message)));
  if(message.body)actions.push(item('▤','Copy message text',async()=>{
   await navigator.clipboard.writeText(message.body);chatNotice('Message text copied.');
  }));
  if(message.attachment)actions.push(item('↓','Download attachment',()=>downloadFile(message)));
  showMessagePopover(trigger,'Message actions',actions);
 }
+const chatIcons={
+ search:'<circle cx="10.8" cy="10.8" r="5.8"/><path d="m15 15 4 4"/>',
+ emoji:'<circle cx="12" cy="12" r="8"/><path d="M8.7 14.1a4 4 0 0 0 6.6 0M9.3 10h.1m5.2 0h.1"/>',
+ attach:'<path d="m8 13 6.6-6.6a2.6 2.6 0 0 1 3.7 3.7l-8 8a4 4 0 0 1-5.7-5.7l8-8m-2 10 5.8-5.8"/>',
+ reply:'<path d="m9 5-5 5 5 5m-5-5h9a5 5 0 0 1 5 5v3"/>',
+ more:'<path d="M5 12h.2m6.7 0h.2m6.7 0h.2" stroke-width="2.7"/>'
+};
+function applyIcon(control,icon) {
+ control.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+chatIcons[icon]+'</svg>';
+}
+for(const [id,icon,label] of [
+ ['message-search','search','Search this conversation'],['emoji-toggle','emoji','Choose emoji'],['attach','attach','Attach file']
+]) {
+ const control=q('#'+id);applyIcon(control,icon);control.title=label;control.setAttribute('aria-label',label);
+}
+
 function iconButton(symbol,label) {
  const control=el('button',symbol);control.type='button';control.title=label;
  control.setAttribute('aria-label',label);
@@ -385,6 +469,7 @@ function clearAttachment() {
 }
 function closeRoom() {
  closeMessagePopover();
+ for(const dialog of [searchDialog,editDialog,q('#original-message')])if(dialog.open)dialog.close();
  openRevision++;
  room=null;lastTyping=0;setReply(null);closeMentions();mentionDraft.clear();showView(false);sharedList.replaceChildren();
  q('#conversation').hidden=true;q('#no-room').hidden=false;q('#chat').classList.remove('open');
@@ -395,6 +480,7 @@ function closeRoom() {
 async function openRoom(group) {
  if(sending) return;
  closeMessagePopover();
+ for(const dialog of [searchDialog,editDialog,q('#original-message')])if(dialog.open)dialog.close();
  openRevision++;
  room=group;lastSeen=undefined;seenPending=undefined;setReply(null);closeMentions();mentionDraft.clear();
  showView(false);sharedList.replaceChildren();sharedSearch.value='';sharedKind='all';
@@ -417,20 +503,35 @@ function messageNode(message) {
  header.append(el('strong',message.mine?'You':message.name),date);
  wrapper.append(header);
  if(message.reply){const quote=btn('↪ '+message.reply.name+' · '+message.reply.excerpt,()=>openOriginal(message.reply.id));quote.className='quoted-message';wrapper.append(quote);}
- if(message.body){const body=el('p');appendTaggedText(body,message.body,message.mentions||[]);wrapper.append(body);}
+ wrapper.append(el('p',undefined,'message-body'));
  if(message.attachment) wrapper.append(btn('↓ '+(message.filename||'Download file'),()=>downloadFile(message)));
  const tools=el('div',undefined,'message-tools');
  tools.setAttribute('role','group');tools.setAttribute('aria-label','Message controls');
- const more=iconButton('☺＋','More reactions');more.className='more-reactions';
- const reply=iconButton('↩','Reply to message');reply.onclick=()=>replyTo(message);
- const options=iconButton('⋯','Message actions');options.className='message-menu-toggle';
+ const more=iconButton('','More reactions');applyIcon(more,'emoji');more.className='more-reactions';
+ const reply=iconButton('','Reply to message');applyIcon(reply,'reply');reply.onclick=()=>replyTo(wrapper.messageData);
+ const options=iconButton('','Message actions');applyIcon(options,'more');options.className='message-menu-toggle';
  for(const control of [more,options]){
   control.setAttribute('aria-controls','message-popover');control.setAttribute('aria-expanded','false');
  }
- options.onclick=event=>openMessageActions(event.currentTarget,message);
+ options.onclick=event=>openMessageActions(event.currentTarget,wrapper.messageData);
  tools.append(el('div',undefined,'quick-reactions'),more,reply,options);
- wrapper.append(el('div',undefined,'message-reactions'),tools);updateReactions(wrapper,message);
+ wrapper.append(el('div',undefined,'message-reactions'),tools);updateMessageText(wrapper,message);updateReactions(wrapper,message);
  return wrapper;
+}
+function updateMessageText(wrapper,message) {
+ const prior=wrapper.messageData;
+ wrapper.messageData=message;
+ if(prior?.body!==message.body||prior?.edited_at!==message.edited_at) {
+  const body=wrapper.querySelector('.message-body');
+  body.replaceChildren();
+  appendTaggedText(body,message.body||'',message.mentions||[]);
+  body.hidden=!message.body;
+  wrapper.querySelector('.edited-label')?.remove();
+  if(message.edited_at)wrapper.querySelector('header').append(el('small','Edited','edited-label'));
+ }
+ if(message.reply&&prior?.reply?.excerpt!==message.reply.excerpt) {
+  wrapper.querySelector('.quoted-message').textContent=message.reply.name+' · '+message.reply.excerpt;
+ }
 }
 async function downloadFile(file) {
  const blob=result(await bucket.download(file.attachment));
@@ -468,7 +569,7 @@ async function refreshRoom(initial=false,before=null) {
  if(q('#members-dialog').open) showMembers();
  for(const message of data.messages) {
   const existing=shown.get(message.id);
-  if(existing)updateReactions(existing,message);
+  if(existing){updateMessageText(existing,message);updateReactions(existing,message);}
  }
  const latest=data.messages.at(-1)?.id;
  if(!before&&latest&&!document.hidden&&sharedPanel.hidden&&latest!==lastSeen&&latest!==seenPending) {
@@ -595,6 +696,14 @@ async function pulse() {
   else if(!room) status.textContent=error.message||'Group Chat is unavailable.';
  } finally {refreshing=false;}
 }
+function syncChatViewport() {
+ const viewport=window.visualViewport;
+ if(!viewport||viewport.scale!==1)return;
+ document.documentElement.style.setProperty('--chat-viewport',Math.round(viewport.height)+'px');
+}
+window.visualViewport?.addEventListener('resize',syncChatViewport);
+syncChatViewport();
+
 async function start() {
  const {data,error}=await client.auth.getUser();
  if(error||!data.user) {status.textContent='';q('#signed-out').hidden=false;return;}

@@ -14,6 +14,7 @@ let ready = false;
 function loadScript(src) {
   return new Promise((resolve,reject)=>{
     const script=document.createElement('script');
+    script.async=false;
     script.src=src;
     script.onload=resolve;
     script.onerror=()=>reject(Error('Could not load '+src));
@@ -25,9 +26,9 @@ async function loadTracker(storage,evidence) {
   if (ready) return;
   window.workspaceStorage=storage;
   window.cloudEvidence=evidence;
-  for (const source of ['data','projects','evidence','transports','project-tools','app','assistant','backup']) {
-    await loadScript(source+'.js');
-  }
+  // Ordered classic scripts execute in insertion order while their downloads overlap.
+  const sources=['data','projects','evidence','transports','project-tools','app','assistant','backup'];
+  await Promise.all(sources.map(source=>loadScript(source+'.js')));
   ready=true;
   gateHost.hidden=true;
   shell.hidden=false;
@@ -67,10 +68,12 @@ async function start() {
   }).catch(()=>{});
   async function openAccount(session) {
     const startup=performance.now();
-    const {data,error}=await client.auth.getUser();
+    const [{data,error},access]=await Promise.all([
+      client.auth.getUser(),
+      client.rpc('ariba_workspace_seen')
+    ]);
     if (error||!data.user||data.user.id!==session.user.id) throw Error('Your session could not be verified. Please sign in again.');
     const user=data.user;
-    const access=await client.rpc('ariba_workspace_seen');
     if(access.error) throw access.error;
     if(!access.data) throw Error('This account cannot access the workspace.');
     client.rpc('ariba_is_owner').then(({data})=>{

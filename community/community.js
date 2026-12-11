@@ -397,14 +397,14 @@ async function start() {
   return;
  }
  activeUser=data.user.id;
- if(await read('feed',{feed:'all'})===null) throw Error('Community is unavailable for this account.');
+ if(!await navigate()) return;
  q('#member').hidden=false;
  const online=q('#online-count');
  const stopPresence=trackPresence(client,count=>{
   online.hidden=count===null;
   if(count!==null) q('#online-label').textContent=count+' online';
  });
- if(await navigate()) recordReady(client,'Community',startup);
+ recordReady(client,'Community',startup);
  window.addEventListener('hashchange',navigate);
  client.auth.onAuthStateChange((event,session)=>{
   if(event==='SIGNED_OUT'||(session?.user.id&&session.user.id!==activeUser)) {

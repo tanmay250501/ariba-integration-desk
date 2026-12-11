@@ -57,7 +57,7 @@ aside :focus-visible,.hero :focus-visible { outline-color: #d8c8ff; }
   position:absolute;
   inset:0;
   z-index:-2;
-  background: url("hero-art.webp") no-repeat right 55% / auto 162%;
+  background: url("hero-art.5f7b620259aa.webp") no-repeat right 55% / auto 162%;
 }
 .hero::after {
   inset:0;

@@ -1,7 +1,7 @@
 export function showRecovery(host,client) {
   const panel=document.createElement('section');
-  panel.className='panel';
-  panel.innerHTML='<h1>Reset your password</h1><p role="status">Checking your reset link…</p><form class="stack" hidden><label>New password<input type="password" name="password" minlength="12" autocomplete="new-password" required></label><label>Confirm password<input type="password" name="confirmation" minlength="12" autocomplete="new-password" required></label><button type="submit" class="primary">Save new password</button></form><a href="/">Return to sign in</a>';
+  panel.className='access-panel access-recovery';
+  panel.innerHTML='<h1>Reset your password</h1><p role="status">Checking your reset link…</p><form class="access-form" hidden><label>New password<input type="password" name="password" minlength="12" autocomplete="new-password" required></label><label>Confirm password<input type="password" name="confirmation" minlength="12" autocomplete="new-password" required></label><button type="submit" class="primary access-submit">Save new password</button></form><a class="access-link" href="/">Return to sign in</a>';
   host.replaceChildren(panel);
   const status=panel.querySelector('[role=status]');
   const form=panel.querySelector('form');

@@ -8,15 +8,10 @@ function loadTurnstile() {
   const finish=error=>{
    clearTimeout(timeout);
    delete window.aribaTurnstileReady;
-   document.removeEventListener('securitypolicyviolation',blocked);
    if(error) {script.remove();reject(error);}
    else resolve(window.turnstile);
   };
-  const blocked=event=>{
-   if(event.blockedURI.startsWith('https://challenges.cloudflare.com')) finish(Error('The browser security policy blocked verification.'));
-  };
   const timeout=setTimeout(()=>finish(Error('Verification did not respond.')),12000);
-  document.addEventListener('securitypolicyviolation',blocked);
   window.aribaTurnstileReady=()=>finish();
   script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?onload=aribaTurnstileReady&render=explicit';
   script.async=true;

@@ -1,4 +1,3 @@
-import { createCaptcha } from '/account/captcha.js';
 import { trackPresence } from '/account/presence.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm';
 import { supabaseUrl, supabaseKey } from '/account/config.js';
@@ -10,7 +9,6 @@ const status = q('#status');
 const dashboard = q('#console');
 const verify = q('#verify');
 const confirmation = q('#confirm');
-const resetCaptcha=createCaptcha(q('#reset-captcha'),q('#confirm-status'));
 const timestamp = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
 const dayTime = value => value ? timestamp.format(new Date(value)) : '—';
 let factorId, current, account, pendingAction, preview, expiry, stopPresence;
@@ -291,12 +289,10 @@ function openConfirm(action) {
   q('#confirm-entry').hidden=action!=='delete';
   q('#confirm-status').textContent='';
   confirmation.showModal();
-  if(action==='reset') void resetCaptcha.show();
   q('#cancel').focus();
 }
 q('#confirm-entry input').addEventListener('input',event=>{q('#confirm-button').disabled=event.target.value!==account?.email;});
 q('#cancel').onclick=()=>confirmation.close();
-confirmation.addEventListener('close',()=>resetCaptcha.hide());
 confirmation.addEventListener('cancel',event=>{if(q('#cancel').disabled)event.preventDefault();});
 q('#confirm-form').onsubmit=event=>{
   event.preventDefault();
@@ -306,20 +302,15 @@ q('#confirm-form').onsubmit=event=>{
   if(!target || (action==='delete' && confirm!==account.email)) return;
   run(event.submitter,async()=>{
     q('#cancel').disabled=true;
-    let captchaToken;
     try {
-      if(action==='reset') captchaToken=await resetCaptcha.response();
-      const result=await api(action,{target,confirm,captchaToken});
+      const result=await api(action,{target,confirm});
       confirmation.close();
       closeAccount();
       offset=0;
       await loadOverview();
       status.textContent=result.pending?'The account is locked. Use Resume deletion to finish removing its attachments.':
         {delete:'Account deleted.',reset:'Password reset email requested.',lock:'Account locked.',unlock:'Account unlocked.'}[action];
-    } finally {
-      if(captchaToken&&confirmation.open) resetCaptcha.reset();
-      q('#cancel').disabled=false;
-    }
+    } finally {q('#cancel').disabled=false;}
   },q('#confirm-status'));
 };
 q('#refresh-overview').onclick=event=>run(event.currentTarget,loadOverview);

@@ -27,8 +27,9 @@ const findings = ['Pending Investigation','Confirmed Findings'];
 const storageKey = 'ariba-desk-records-v2';
 const defaults = {kind:'Issue',finding:'Pending Investigation',priority:'Medium',status:'Open',environment:'Unspecified'};
 const navGroups = [
- ['Workspace',[['Overview','home'],['My Work','clock'],['All Items','layers'],['Issue Tracker','list'],['Transport Requests','box'],['Production Readiness','check'],['Go-Live Sign-off','flag'],['Checklist Library','book'],['Resolution Summary','file']]],
- ['Integration tools',projectToolViews.map(view=>[view,view===projectToolViews[0]?'list':'clock'])],
+ ['Workspace',[['Overview','home'],['My Work','clock'],['All Items','layers'],['Issue Tracker','list'],['Transport Requests','box'],['Checklist Library','book']]],
+ ['Release management',[['Production Readiness','check'],['Go-Live Sign-off','flag'],['Release review','layers'],['Resolution Summary','file']]],
+ ['Integration tools',[...projectToolViews.map(view=>[view,view===projectToolViews[0]?'list':'clock']),['XML comparison','file']]],
  ['Saved views',[['Confirmed Findings','check'],['Pending Investigation','clock'],['Sourcing','layers'],['Procurement Integration','layers']]],
  ['Environments',environments.map(env => [env,'box'])]
 ];
@@ -338,7 +339,7 @@ function render() {
  renderNav(view);
  const headerNew = document.querySelector('#header-new');
  const transportView = view==='Transport Requests';
- headerNew.hidden=projectToolViews.includes(view);
+ headerNew.hidden=projectToolViews.includes(view)||view==='XML comparison';
  headerNew.innerHTML = icon('plus')+(transportView?' Add TR':' New item');
  if(transportView) {
   delete headerNew.dataset.new;
@@ -348,6 +349,8 @@ function render() {
   headerNew.dataset.new=customView(view)?.kind||'Issue';
  }
  if(projectToolViews.includes(view)) renderProjectTool(view);
+ else if(view==='XML comparison') renderComparison();
+ else if(view==='Release review') renderRelease();
  else if(transportView) renderTransports();
  else if(view==='Overview') {
   main.innerHTML=overview();
@@ -603,7 +606,162 @@ viewForm.addEventListener('submit',event=>{
  }
  saveView(event.submitter,entry);
 });
+function reviewTransport(item) {
+ go('Transport Requests');
+ openTransport(item);
+}
+function renderRelease() {
+ const pending=records.filter(item=>!done(item));
+ const critical=pending.filter(item=>item.priority==='Critical');
+ const approvals=records.filter(item=>item.kind==='Sign-off');
+ const requests=readTransports().filter(item=>item.prd!=='Imported'&&item.status!=='Cancelled');
+ const blockers=pending.some(item=>item.status==="Blocked")||requests.some(item=>item.status==="Blocked")||critical.length||approvals.some(item=>item.decision==='No-go');
+ const remaining= pending.length||requests.length||!approvals.length||approvals.some(item=>item.decision!=='Go');
+ const state=blockers?'Blocked':remaining?'Review required':'Ready for final review';
+ main.innerHTML='<section class="release-review"><h1>Release review</h1><p class="subtitle">Review readiness before recording a go-live decision.</p>'+
+  '<div class="panel review-summary"><strong>'+state+'</strong><button class="primary" data-view="Go-Live Sign-off">Review sign-offs</button></div>'+
+  '<div class="review-lists"></div></section>';
+ const groups=[
+  ['Critical items',critical],['Pending checks',pending.filter(item=>item.kind==='Validation')],
+  ['Open issues',pending.filter(item=>item.kind==='Issue')],['Sign-offs',approvals],['Transports awaiting PRD',requests]
+ ];
+ for(const [name,items] of groups) {
+  const section=document.createElement('details');
+  section.className='panel';
+  section.open=items.length>0&&(name==='Critical items'||name==='Sign-offs');
+  const heading=document.createElement('summary');
+  heading.textContent=name+' ('+items.length+')';
+  section.append(heading);
+  if(!items.length) section.append(name==='Sign-offs'?'No sign-offs recorded.':'No matching items.');
+  for(const item of items) {
+   const label=item.number?[item.number,item.area,item.prd]:[item.title,item.environment,item.owner,item.decision||item.status];
+   section.append(workspaceRow(label,()=>item.number?reviewTransport(item):editRecord(item)));
+  }
+  main.querySelector('.review-lists').append(section);
+ }
+}
+function workspaceRow(parts,action) {
+ const row=document.createElement('button');
+ row.type='button';row.className='workspace-result';
+ const title=document.createElement('strong'),meta=document.createElement('span');
+ title.textContent=parts[0];meta.textContent=parts.slice(1).filter(Boolean).join(' · ');
+ row.append(title,meta);row.onclick=action;
+ return row;
+}
+const finder=document.createElement('dialog');
+finder.id='desk-finder';
+finder.setAttribute('aria-label','Search project');
+finder.innerHTML='<div class="formtop"><h2>Search project</h2><button class="iconbtn" aria-label="Close search">×</button></div>'+
+ '<div class="finder-body"><input type="search" aria-label="Search items and transports" placeholder="Title, transaction, error, owner or TR number" autocomplete="off">'+
+ '<div role="status"></div><div class="finder-results"></div></div>';
+document.body.append(finder);
+finder.querySelector('button').onclick=()=>finder.close();
+const findInput=finder.querySelector('input');
+function searchProject() {
+ const words=findInput.value.toLowerCase().trim().split(/\s+/);
+ const rows=finder.querySelector('.finder-results');
+ rows.replaceChildren();
+ const items=[...records,...readTransports()].filter(item=>{
+  const text=Object.values(item).filter(value=>typeof value==='string').join(' ').toLowerCase();
+  return words.every(word=>text.includes(word));
+ });
+ finder.querySelector('[role=status]').textContent=activeProject.name+' · '+items.length+' results'+(items.length>60?' · Showing first 60. Refine your search.':'');
+ for(const item of items.slice(0,60)) {
+  const label=item.number?[item.number,item.area,item.description]:[item.title,item.id,item.environment,item.status];
+  rows.append(workspaceRow(label,()=>{
+   finder.close();
+   if(item.number)reviewTransport(item);else editRecord(item);
+  }));
+ }
+}
+function openFinder() {
+ if(document.querySelector('dialog[open]'))return;
+ closeNavigation();findInput.value='';searchProject();finder.showModal();findInput.focus();
+}
+findInput.oninput=searchProject;
+document.querySelector('#desk-search').onclick=openFinder;
+document.addEventListener('keydown',event=>{
+ if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){
+  event.preventDefault();openFinder();
+ }
+});
+function xmlFields(source) {
+ if(!source.trim()||source.length>1000000||/<!ENTITY/i.test(source))throw Error('Enter XML up to 1 million characters without entity declarations.');
+ const doc=new DOMParser().parseFromString(source,'application/xml');
+ if(doc.querySelector('parsererror'))throw Error('Check the XML syntax and try again.');
+ const output=new Map();
+ function walk(node,path) {
+  if(path.length>4000||output.size>25000)throw Error('Use a smaller XML excerpt.');
+  for(const attr of node.attributes)if(!attr.name.startsWith('xmlns'))output.set(path+'/@'+attr.name,attr.value);
+  if(!node.children.length)output.set(path,node.textContent.trim());
+  const counters=new Map();
+  for(const child of node.children) {
+   const name=child.localName;
+   const index=(counters.get(name)||0)+1;counters.set(name,index);
+   walk(child,path+'/'+name+'['+index+']');
+  }
+ }
+ walk(doc.documentElement,'/'+doc.documentElement.localName);
+ return output;
+}
+function renderComparison() {
+ main.innerHTML='<h1>XML comparison</h1><p class="subtitle">Compare values and attributes by element name and sibling position. Payloads stay in this tab.</p>'+
+ '<form class="panel compare-form"><div class="compare-grid"><label>Reference XML<textarea required rows="9" spellcheck="false"></textarea></label>'+
+ '<label>Test XML<textarea required rows="9" spellcheck="false"></textarea></label></div>'+
+ '<div class="actions"><button type="reset" class="secondary">Clear</button><button class="primary" type="submit">Compare</button></div>'+
+ '<p role="status"></p><div class="differences"></div></form>';
+ const panel=main.querySelector('.compare-form'),result=panel.querySelector('.differences'),status=panel.querySelector('[role=status]');
+ panel.onreset=()=>{status.textContent='';result.replaceChildren();};
+ panel.onsubmit=event=>{
+  event.preventDefault();result.replaceChildren();
+  try {
+   const [left,right]=Array.from(panel.querySelectorAll('textarea'),input=>xmlFields(input.value));
+   const paths=[...new Set([...left.keys(),...right.keys()])].filter(key=>left.get(key)!==right.get(key));
+   status.textContent=paths.length+' differences'+(paths.length>250?' · Showing the first 250':'');
+   for(const path of paths.slice(0,250)) {
+    const line=document.createElement('div');
+    for(const value of [path,left.get(path),right.get(path)]) {
+     const code=document.createElement('code');code.textContent=value??'Missing';line.append(code);
+    }
+    result.append(line);
+   }
+  }catch(error){status.textContent=error.message;}
+ };
+}
+async function issueFromChat() {
+ if(!location.hash.startsWith('#create-issue?')||!window.readIssueSource)return;
+ const params=new URLSearchParams(location.hash.split('?')[1]);
+ const group=params.get('group'),id=params.get('message');
+ history.replaceState(history.state,'','#overview');
+ if(!/^[0-9a-f-]{36}$/i.test(group)||!/^\d{1,18}$/.test(id)){notify('Invalid message link.');return;}
+ try {
+  const source=await window.readIssueSource(group,id);
+  if(!source)throw Error();
+  const link=location.origin+'/chat/#'+new URLSearchParams({group,message:id});
+  const picker=document.createElement('dialog');
+  picker.setAttribute('aria-label','Create issue from chat');
+  picker.innerHTML='<form><div class="formtop"><h2>Create issue from chat</h2></div><div class="formbody"><label class="wide">Destination project<select required></select></label><p class="wide">Review the message and original link before saving the issue.</p></div><div class="formbottom"><div class="actions"><button type="button" class="secondary">Cancel</button><button class="primary" type="submit">Review issue</button></div></div></form>';
+  const select=picker.querySelector('select');
+  for(const project of projects)select.add(new Option(project.name,project.id,false,project.id===activeProject.id));
+  picker.querySelector('button').onclick=()=>picker.close();
+  picker.onclose=()=>picker.remove();
+  picker.querySelector('form').onsubmit=async event=>{
+   event.preventDefault();event.submitter.disabled=true;
+   const project=projects.find(item=>item.id===select.value);
+   if(project!==activeProject)await switchProject(project);
+   if(!picker.open)return;
+   picker.close();go('Issue Tracker');
+   const existing=records.find(item=>item.evidence?.split(/\s+/).includes(link));
+   if(existing){editRecord(existing);return;}
+   const title=(source.body.trim()||source.filename||'Chat follow-up').replace(/\s+/g,' ').slice(0,180);
+   newRecord('Issue',{title,investigation:source.body,evidence:link});
+  };
+  document.body.append(picker);picker.showModal();
+ } catch {notify('The original message is unavailable. Check your group access.');}
+}
 initProjectEvents();
 initEvidenceEvents();
 initTransportEvents();
 render();
+
+void issueFromChat();

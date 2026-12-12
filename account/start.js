@@ -88,6 +88,11 @@ async function start() {
       location.replace(location.pathname);
     };
     const evidence=accountEvidence(client,user.id);
+    window.readIssueSource=async (room,id)=>{
+      const {data,error}=await client.rpc('ariba_chat_read',{room,before_id:String(BigInt(id)+1n)});
+      if(error) throw error;
+      return data.messages.find(message=>message.id===id);
+    };
     await loadTracker(storage,evidence);
     recordReady(client,'Workspace',startup);
     document.querySelector('#community-feed-link').hidden=false;

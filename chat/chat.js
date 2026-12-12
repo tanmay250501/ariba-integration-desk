@@ -348,6 +348,10 @@ function openMessageActions(trigger,message) {
  };
  const actions=[
   item('↩','Reply in chat',()=>replyTo(message)),
+  item('+','Create issue',()=>{
+   const source=new URLSearchParams({group:room.id,message:message.id});
+   location.assign('/#create-issue?'+source);
+  }),
   item('+','Add reaction',()=>{
    const reactions=JSON.parse(trigger.closest('.bubble').dataset.reactions||'[]');
    showMessagePopover(trigger,'More reactions',reactionOptions.map(([emoji,name])=>

@@ -29,7 +29,7 @@ const defaults = {kind:'Issue',finding:'Pending Investigation',priority:'Medium'
 const navGroups = [
  ['Workspace',[['Overview','home'],['My Work','clock'],['All Items','layers'],['Issue Tracker','list'],['Transport Requests','box'],['Checklist Library','book']]],
  ['Release management',[['Production Readiness','check'],['Go-Live Sign-off','flag'],['Release review','layers'],['Resolution Summary','file']]],
- ['Integration tools',[...projectToolViews.map(view=>[view,view===projectToolViews[0]?'list':'clock']),['XML comparison','file']]],
+ ['Integration tools',[...projectToolViews.map(view=>[view,view===projectToolViews[0]?'list':'clock']),['XML comparison','file'],['XML Formatter','file']]],
  ['Saved views',[['Confirmed Findings','check'],['Pending Investigation','clock'],['Sourcing','layers'],['Procurement Integration','layers']]],
  ['Environments',environments.map(env => [env,'box'])]
 ];
@@ -339,7 +339,7 @@ function render() {
  renderNav(view);
  const headerNew = document.querySelector('#header-new');
  const transportView = view==='Transport Requests';
- headerNew.hidden=projectToolViews.includes(view)||view==='XML comparison';
+ headerNew.hidden=projectToolViews.includes(view)||view==='XML comparison'||view==='XML Formatter';
  headerNew.innerHTML = icon('plus')+(transportView?' Add TR':' New item');
  if(transportView) {
   delete headerNew.dataset.new;
@@ -350,6 +350,7 @@ function render() {
  }
  if(projectToolViews.includes(view)) renderProjectTool(view);
  else if(view==='XML comparison') renderComparison();
+ else if(view==='XML Formatter') renderFormatter();
  else if(view==='Release review') renderRelease();
  else if(transportView) renderTransports();
  else if(view==='Overview') {
@@ -703,6 +704,86 @@ function xmlFields(source) {
  }
  walk(doc.documentElement,'/'+doc.documentElement.localName);
  return output;
+}
+function formatPayload(source,indent) {
+ if(!source.trim())throw Error('Paste XML or open a file first.');
+ if(source.length>1000000||/<!ENTITY/i.test(source))throw Error('Use up to 1 million characters without entity declarations.');
+ const doc=new DOMParser().parseFromString(source,'application/xml');
+ const error=doc.querySelector('parsererror');
+ if(error)throw Error('Invalid XML. '+error.textContent.trim().slice(0,240));
+ if(indent===null)return '';
+ const newline=indent?'\n':'';
+ let budget=4000000;
+ function arrange(el,depth){
+  if(depth>150)throw Error('XML nesting exceeds 150 levels.');
+  const nodes=Array.from(el.childNodes);
+  if(el.getAttribute('xml:space')==='preserve'||!nodes.some(n=>n.nodeType!==3)||
+    nodes.some(n=>n.nodeType===4||(n.nodeType===3&&/[^ \t\r\n]/.test(n.data))))return;
+  const pad=newline+indent.repeat(depth);
+  for(const node of nodes){
+   if(node.nodeType===3){node.remove();continue;}
+   if((budget-=pad.length+indent.length)<0)throw Error('Formatted output too large. Try a smaller excerpt.');
+   if(indent)el.insertBefore(doc.createTextNode(pad+indent),node);
+   if(node.nodeType===1)arrange(node,depth+1);
+  }
+  if(indent)el.appendChild(doc.createTextNode(pad));
+ }
+ arrange(doc.documentElement,0);
+ const declaration=source.match(/^\uFEFF?<\?xml\s[^?]*\?>/)?.[0];
+ const serializer=new XMLSerializer();
+ return [declaration,...Array.from(doc.childNodes,n=>serializer.serializeToString(n))].filter(Boolean).join(newline);
+}
+function renderFormatter(){
+ main.innerHTML=`<h1>XML Formatter</h1><p class="subtitle">Format, compact or check XML locally in this tab. Up to 1 million characters.</p>
+ <section class="panel xml-format">
+ <div class="actions"><button class="secondary" id="xf-open">Open file</button><input type="file" hidden accept=".xml,.cxml,.txt" id="xf-file">
+ <button class="secondary" id="xf-sample">Sample PO</button><button class="secondary" id="xf-clear">Clear</button>
+ <select aria-label="Indentation" id="xf-indent"><option value="2">2 spaces</option><option value="4">4 spaces</option><option value="tab">Tabs</option></select>
+ <button class="secondary" id="xf-check">Validate</button><button class="secondary" id="xf-mini">Minify</button><button class="primary" id="xf-format">Format XML</button></div>
+ <p role="status"></p><div class="compare-grid"><label>Input XML<textarea rows="17" spellcheck="false" autocapitalize="off" placeholder="Paste your XML here…"></textarea></label>
+ <label>Output XML<textarea readonly rows="17" spellcheck="false" placeholder="Your result will appear here"></textarea></label></div>
+ <div class="actions"><button class="secondary" id="xf-copy" disabled>Copy output</button><button class="secondary" id="xf-save" disabled>Download XML</button></div></section>`;
+ const [input,out]=main.querySelectorAll('.xml-format textarea'),status=main.querySelector('.xml-format [role=status]');
+ const get=id=>main.querySelector('#xf-'+id),file=get('file'),copy=get('copy'),save=get('save'),indent=get('indent');
+ function reset(){out.value='';copy.disabled=save.disabled=true;status.textContent='';}
+ input.oninput=reset;
+ function run(mode){
+  reset();
+  try{
+   out.value=formatPayload(input.value,mode);
+   copy.disabled=save.disabled=!out.value;
+   status.textContent=mode===null?'Well-formed XML.':(mode?'Formatted':'Minified')+' · '+out.value.length.toLocaleString()+' characters';
+  }catch(e){status.textContent=e.message;}
+ }
+ get('format').onclick=()=>run(indent.value==='tab'?'\t':' '.repeat(Number(indent.value)));
+ get('mini').onclick=()=>run('');
+ get('check').onclick=()=>run(null);
+ get('clear').onclick=()=>{reset();input.value='';input.focus();};
+ get('sample').onclick=()=>{
+  if(input.value&&!confirm('Replace your input with a sample PO?'))return;
+  input.value='<PurchaseOrder number="4500000123"><Supplier>Example Ltd</Supplier><Item line="10"><Material>MAT-100</Material><Quantity>5</Quantity><UnitPrice currency="INR">250.00</UnitPrice></Item></PurchaseOrder>';
+  get('format').click();
+ };
+ get('open').onclick=()=>file.click();
+ file.onchange=async()=>{
+  const f=file.files[0];file.value='';if(!f)return;
+  try{
+   if(f.size>4000000)throw Error();
+   const value=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
+   if(value.length>1000000)throw Error();
+   input.value=value;get('format').click();
+  }catch{status.textContent='Choose a UTF-8 XML file up to 1 million characters.';}
+ };
+ copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(out.value);status.textContent='Output copied.';}
+  catch{out.focus();out.select();status.textContent='Output selected. Use Copy on your device.';}
+ };
+ save.onclick=()=>{
+  const a=document.createElement('a');
+  const xml=out.value.replace(/^(<\?xml\s[^?]*?encoding\s*=\s*["'])[^"']+/i,'$1UTF-8');
+  a.href=URL.createObjectURL(new Blob([xml],{type:'application/xml;charset=utf-8'}));
+  a.download='payload.xml';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ };
 }
 function renderComparison() {
  main.innerHTML='<h1>XML comparison</h1><p class="subtitle">Compare values and attributes by element name and sibling position. Payloads stay in this tab.</p>'+

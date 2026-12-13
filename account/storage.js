@@ -30,15 +30,15 @@ export async function accountStorage(client, userId) {
         if (previous) {
           result = await table().update({payload,revision:previous.revision + 1})
             .eq('owner_id',userId).eq('storage_key',key).eq('revision',previous.revision)
-            .select('storage_key,payload,revision').maybeSingle();
+            .select('storage_key,revision').maybeSingle();
         } else {
           result = await table().insert({owner_id:userId,storage_key:key,payload})
-            .select('storage_key,payload,revision').single();
+            .select('storage_key,revision').single();
         }
         if (result.error?.code === '23505') throw conflict();
         const row = requireResult(result);
         if (!row) throw conflict();
-        values.set(key,row);
+        values.set(key,{...row,payload});
       });
     },
     async writeBackup(entries) {

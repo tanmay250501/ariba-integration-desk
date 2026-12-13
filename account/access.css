@@ -6,7 +6,7 @@
   margin: 0;
   padding: clamp(14px, 4vw, 56px);
   place-items: center;
-  background: radial-gradient(ellipse at 10% 2%, #e9def8, transparent 55%), #f6f4f9;
+  background: radial-gradient(ellipse at 10% 2%, #dde7f9, transparent 55%), #f4f6f9;
 }
 .account-gate[hidden] { display: none; }
 
@@ -15,10 +15,10 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, .92fr);
   width: min(100%, 1040px);
   overflow: hidden;
-  border: 1px solid #e4ddec;
+  border: 1px solid #dce3ed;
   border-radius: 28px;
   background: #fff;
-  box-shadow: 0 22px 70px #24113918;
+  box-shadow: 0 22px 70px #17223318;
 }
 .access-brand {
   display: flex;
@@ -29,7 +29,7 @@
   gap: 40px;
   padding: clamp(26px, 4vw, 60px);
   color: #fff;
-  background: linear-gradient(145deg, #1c102eee 15%, #21113376 55%, #170c29f5), url('/hero-art.5f7b620259aa.webp') center / cover, #211133;
+  background: linear-gradient(145deg, #131c2bee 15%, #151f2f76 55%, #101825f5), linear-gradient(125deg,#101b2e,#174186) center / cover, #151f2f;
 }
 .access-identity {
   display: flex;
@@ -38,10 +38,10 @@
   font-weight: 750;
 }
 .access-identity img { flex: none; border-radius: 12px; }
-.access-intro p { color: #ede0ff; margin: 0; max-width: 32ch; }
+.access-intro p { color: #e2ecfd; margin: 0; max-width: 32ch; }
 .access-intro .access-kicker {
   margin-bottom: 12px;
-  color: #e0c7ff;
+  color: #cadcfc;
   font-size: .76rem;
   font-weight: 750;
   letter-spacing: .1em;
@@ -57,25 +57,25 @@
 }
 .access-panel { min-width: 0; align-self: center; padding: clamp(22px, 4vw, 54px); }
 .access-panel h1 { margin: 24px 0 8px; font-size: clamp(1.8rem, 3vw, 2.6rem); letter-spacing: -.04em; line-height: 1.12; }
-.access-description { margin: 0 0 24px; color: #5d536b; }
-.access-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 13px; background: #f1ebf7; }
+.access-description { margin: 0 0 24px; color: #525c6c; }
+.access-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 13px; background: #ebeff7; }
 .access-panel button { min-height: 44px; }
-.access-modes button { border: 0; border-radius: 10px; background: transparent; color: #51445e; font-weight: 700; }
-.access-modes button[aria-pressed="true"] { background: #fff; color: #4b1683; box-shadow: 0 1px 4px #2a153024; }
+.access-modes button { border: 0; border-radius: 10px; background: transparent; color: #434e5f; font-weight: 700; }
+.access-modes button[aria-pressed="true"] { background: #fff; color: #123d87; box-shadow: 0 1px 4px #151f3024; }
 .access-form { display: grid; gap: 14px; }
-.access-form label { display: grid; gap: 7px; color: #332440; font-weight: 650; }
+.access-form label { display: grid; gap: 7px; color: #242f40; font-weight: 650; }
 .access-form input { width: 100%; min-width: 0; min-height: 48px; font-size: 16px; border-radius: 10px; }
 .access-password { position: relative; }
 .access-password input { padding-inline-end: 72px; }
-.access-reveal { position: absolute; inset-block-end: 2px; inset-inline-end: 3px; border: 0; background: transparent; color: #58228e; padding-inline: 12px; }
-.access-panel .access-submit { width: 100%; min-height: 48px; justify-content: center; border-radius: 11px; background: #6228b0; color: white; }
-.access-panel .access-submit:hover:not(:disabled) { background: #501d96; }
-.access-status, #access-password-hint { margin: 0; color: #584369; font-size: .9rem; overflow-wrap: anywhere; }
+.access-reveal { position: absolute; inset-block-end: 2px; inset-inline-end: 3px; border: 0; background: transparent; color: #1e4992; padding-inline: 12px; }
+.access-panel .access-submit { width: 100%; min-height: 48px; justify-content: center; border-radius: 11px; background: #2359b5; color: white; }
+.access-panel .access-submit:hover:not(:disabled) { background: #18499b; }
+.access-status, #access-password-hint { margin: 0; color: #41516b; font-size: .9rem; overflow-wrap: anywhere; }
 .access-status:empty { display: none; }
-.access-panel .access-link { justify-self: start; padding: 4px 0; text-align: start; background: transparent; border: 0; color: #58228e; text-decoration: underline; text-underline-offset: 3px; }
-.access-panel .access-backup { border-top: 1px solid #ede6f1; margin-top: 8px; padding-top: 12px; width: 100%; color: #5d536b; font-size: .87rem; }
-.access-panel :focus-visible { outline: 2px solid #7025b8; outline-offset: 3px; }
-.access-recovery { width: min(100%, 500px); background: white; border: 1px solid #e4ddec; border-radius: 24px; box-shadow: 0 22px 70px #24113918; }
+.access-panel .access-link { justify-self: start; padding: 4px 0; text-align: start; background: transparent; border: 0; color: #1e4992; text-decoration: underline; text-underline-offset: 3px; }
+.access-panel .access-backup { border-top: 1px solid #e6eaf1; margin-top: 8px; padding-top: 12px; width: 100%; color: #525c6c; font-size: .87rem; }
+.access-panel :focus-visible { outline: 2px solid #1f5abe; outline-offset: 3px; }
+.access-recovery { width: min(100%, 500px); background: white; border: 1px solid #dce3ed; border-radius: 24px; box-shadow: 0 22px 70px #17223318; }
 .access-recovery h1 { margin-top: 0; }
 .access-recovery a { display: inline-block; margin-top: 16px; }
 

@@ -192,9 +192,9 @@ function overview() {
   return '<div class="env"><div class="envlabel"><strong>'+env+'</strong><span>'+issues+' open '+(issues===1?'issue':'issues')+' · '+completed+'/'+group.length+' complete</span></div><div class="track"><i style="width:'+(group.length ? 100*completed/group.length : 0)+'%"></i></div></div>';
  }).join('');
  const queue = records.filter(openIssues).slice().sort((a,b)=>priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
- return '<section class="hero"><div class="hero-instrument" aria-hidden="true"><span class="hero-signal"></span><span class="hero-marker"></span><span class="hero-marker"></span><span class="hero-marker"></span></div><div class="hero-content"><p class="eyebrow">SAP Ariba Operations</p><h1 id="overview-title">Integration<br>workspace<span class="hero-period">.</span></h1><p id="overview-description" data-project="'+escape(activeProject.name)+'">Manage integration issues, transport requests, and go-live readiness for '+escape(activeProject.name)+'.</p><div class="hero-actions"><button class="secondary" data-view="Production Readiness">'+icon('check')+' Review readiness</button><button class="secondary hero-quiet" data-view="Transport Requests">'+icon('box')+' View transports</button><button class="secondary hero-quiet" data-view="My Work">'+icon('clock')+' My Work</button></div></div></section>'+
- openPointsChart()+
+ return '<section class="hero"><div class="hero-instrument" aria-hidden="true"><span class="hero-signal"></span><span class="hero-marker"></span><span class="hero-marker"></span><span class="hero-marker"></span></div><div class="hero-content"><p class="eyebrow">SAP Ariba Operations</p><h1 id="overview-title">Integration workspace<span class="hero-period">.</span></h1><p id="overview-description" data-project="'+escape(activeProject.name)+'">Manage integration issues, transport requests, and go-live readiness for '+escape(activeProject.name)+'.</p><div class="hero-actions"><button class="secondary" data-view="Production Readiness">'+icon('check')+' Review readiness</button><button class="secondary hero-quiet" data-view="Transport Requests">'+icon('box')+' View transports</button><button class="secondary hero-quiet" data-view="My Work">'+icon('clock')+' My Work</button></div></div></section>'+
  '<div class="dashboard-heading"><h2>Workspace activity</h2></div><section class="metrics" aria-label="Workspace metrics">'+metrics.map(([label,view,count,symbol])=>'<button class="metric" data-view="'+view+'"><span>'+icon(symbol)+'</span><strong>'+count+'</strong><small>'+label+'</small></button>').join('')+'</section>'+
+ openPointsChart()+
  '<div class="grid overview-grid"><section class="panel"><div class="panelhead"><h2>Open issue queue</h2><button class="textbtn" data-view="Issue Tracker">View tracker</button></div>'+(queue.slice(0,5).map(queueRow).join('')||'<div class="queue-empty"><span>'+icon('check')+'</span><strong>No open issues</strong><button class="textbtn" data-new="Issue">Add an issue</button></div>')+'</section>'+
  '<div class="stack"><section class="panel"><div class="panelhead"><h2>Environment comparison</h2></div>'+comparison+'</section><section class="panel"><div class="panelhead"><h2>Resolution summary</h2></div><p>Prepare a handover with confirmed findings, fixes, evidence, and next actions.</p><button class="textbtn" data-view="Resolution Summary">Open summary</button></section></div></div>'+
  '<p class="footnote">'+(workspaceStorage.isAccount?'Changes are saved to your account.':'Changes are saved in this browser.')+'</p>';
@@ -257,6 +257,85 @@ function visibleTreeRows(rows,collapsed) {
 function filterKey(view) {
  return JSON.stringify([activeProject.id,view]);
 }
+function quickCell(r,key){
+ if(key==='status'&&r.kind==='Sign-off')return pill(r[key]);
+ return '<button class="quick-cell" title="Edit '+key+'" aria-label="Edit '+key+' for '+escape(r.title)+'" data-quick="'+key+'" data-item="'+escape(r.id)+'">'+pill(r[key])+'</button>';
+}
+main.addEventListener('click',event=>{
+ const control=event.target.closest('.quick-cell');
+ if(!control)return;
+ const key=control.dataset.quick,r=records.find(row=>row.id===control.dataset.item);
+ if(!r)return;
+ const menu=document.createElement('select');
+ menu.setAttribute('aria-label','Change '+key);
+ menu.innerHTML=options(key==='status'?statuses.filter(s=>s!=='Approved'):priorities,r[key]);
+ control.replaceWith(menu);
+ menu.onblur=()=>menu.replaceWith(control);
+ menu.onkeydown=e=>{if(e.key==='Escape')menu.blur()};
+ menu.onchange=async()=>{
+  menu.onblur=null;menu.disabled=true;
+  const picker=document.querySelector('#project-select');
+  picker.disabled=true;
+  try{
+   const ok=await saveRecords(records.map(row=>row===r?{...r,[key]:menu.value,updatedAt:new Date().toISOString()}:row));
+   if(ok){control.innerHTML=pill(menu.value);notify('Item updated')}
+   if(menu.isConnected)recordTable(currentView());
+  }finally{picker.disabled=false}
+ };
+ menu.focus();
+});
+const indexText=new WeakMap();
+function searchable(r){
+ if(!indexText.has(r))indexText.set(r,Object.values(r).join(' ').toLowerCase());
+ return indexText.get(r);
+}
+function mountResults(view,visible){
+ const bar=main.querySelector('#result-actions'),table=main.querySelector('#tablebody'),board=main.querySelector('#board');
+ let page=Math.min(Number(bar.dataset.page||0),Math.max(0,Math.ceil(visible.length/60)-1));
+ const cards=bar.dataset.cards==='yes';
+ const batch=visible.slice(page*60,page*60+60);
+ bar.innerHTML='<button class="secondary" id="layout-toggle">'+(cards?'Table':'Board')+'</button>'+
+ '<button class="secondary" id="batch-toggle">'+(bar.dataset.batch?'Cancel selection':'Select items')+'</button>'+
+ (visible.length>60?'<button class="secondary" id="prev-page" '+(!page?'disabled':'')+'>Previous</button><span>'+(page*60+1)+'–'+(page*60+batch.length)+' of '+visible.length+'</span><button class="secondary" id="next-page" '+((page+1)*60>=visible.length?'disabled':'')+'>Next</button>':'');
+ const draw=()=>{bar.dataset.page=page;recordTable(view);table.closest('.tablewrap').scrollTop=0};
+ bar.querySelector('#layout-toggle').onclick=()=>{bar.dataset.cards=cards?'no':'yes';draw()};
+ bar.querySelector('#batch-toggle').onclick=()=>{bar.dataset.batch=bar.dataset.batch?'':'yes';draw()};
+ if(visible.length>60){
+  bar.querySelector('#prev-page').onclick=()=>{page--;draw()};
+  bar.querySelector('#next-page').onclick=()=>{page++;draw()};
+ }
+ board.hidden=!cards;table.closest('.tablewrap').hidden=cards;board.replaceChildren();table.replaceChildren();
+ const pick=r=>bar.dataset.batch?'<input type="checkbox" class="pick" value="'+escape(r.id)+'" aria-label="Select '+escape(r.title)+'">':'';
+ if(cards){
+  for(const status of statuses){
+   const list=batch.filter(x=>x.record.status===status);
+   if(!list.length)continue;
+   const lane=document.createElement('section');
+   lane.innerHTML='<h3>'+status+' · '+list.length+'</h3>'+list.map(({record:r,number})=>'<article>'+pick(r)+'<button class="textbtn" data-edit="'+escape(r.id)+'">'+number+' · '+escape(r.title)+'</button><small>'+escape(r.environment)+' · '+escape(r.owner||'Unassigned')+'</small>'+pill(r.priority)+'</article>').join('');
+   board.append(lane);
+  }
+  if(!batch.length)board.textContent='No items in this view.';
+ }
+ if(bar.dataset.batch){
+  bar.insertAdjacentHTML('beforeend','<button class="secondary" id="select-page">Select page</button><select aria-label="New status">'+options(['Status',...statuses.filter(s=>s!=='Approved')])+'</select><select aria-label="New priority">'+options(['Priority',...priorities])+'</select><button class="primary" id="apply-batch">Apply</button>');
+  const boxes=()=>Array.from(main.querySelectorAll('.pick'));
+  bar.querySelector('#select-page').onclick=()=>{const all=boxes();const value=!all.every(b=>b.checked);all.forEach(b=>b.checked=value)};
+  bar.querySelector('#apply-batch').onclick=async e=>{
+   const ids=new Set(boxes().filter(b=>b.checked).map(b=>b.value));
+   const [status,priority]=Array.from(bar.querySelectorAll('select'),s=>s.selectedIndex?s.value:'');
+   if(!ids.size||(!priority&&!status))return notify('Choose items and a change first.');
+   if(status&&records.some(r=>ids.has(r.id)&&r.kind==='Sign-off'))return notify('Review sign-off statuses individually.');
+   if(!confirm('Update '+ids.size+' selected items? '+[status,priority].filter(Boolean).join(' · ')))return;
+   const updates=records.map(r=>ids.has(r.id)?{...r,status:status||r.status,priority:priority||r.priority,updatedAt:new Date().toISOString()}:r);
+   const project=activeProject;
+   document.querySelector('#project-select').disabled=true;
+   try{
+    if(await withButtonWait(e.currentTarget,()=>saveRecords(updates))&&activeProject===project&&bar.isConnected){bar.dataset.batch='';draw();notify('Selected items updated')}
+   }finally{document.querySelector('#project-select').disabled=false}
+  };
+ }
+ return {batch,cards,pick};
+}
 function recordTable(view) {
  const controls=Array.from(main.querySelectorAll('.filterbar input,.filterbar select'));
  const filters=Object.fromEntries(controls.map(control=>[control.id,control.value]));
@@ -274,7 +353,7 @@ function recordTable(view) {
   && (env==='All environments'||record.environment===env)
   && (!owner||owner==='All owners'||(record.owner?.trim()||'Unassigned')===owner)
   && (!scope||matchesWorkScope(record,scope,range))
-  && (!search||Object.values(record).join(' ').toLowerCase().includes(search)));
+  && (!search||searchable(record).includes(search)));
  const collapsed=projectBranches();
  const visible=treeMode?visibleTreeRows(matching,collapsed):matching;
  if(view==='My Work') visible.sort((a,b)=>(a.record.due||'9999').localeCompare(b.record.due||'9999'));
@@ -282,12 +361,14 @@ function recordTable(view) {
  for(const {record} of rows) if(record.parentId) childCount.set(record.parentId,(childCount.get(record.parentId)||0)+1);
  const hidden=matching.length-visible.length;
  document.querySelector('#record-count').textContent=matching.length+' '+(matching.length===1?'item':'items')+(hidden?' · '+hidden+' collapsed':'');
- document.querySelector('#tablebody').innerHTML=visible.map(({record:r,number,depth})=>{
+ const {batch,cards,pick}=mountResults(view,visible);
+ if(cards)return;
+ document.querySelector('#tablebody').innerHTML=batch.map(({record:r,number,depth})=>{
   const children=childCount.get(r.id);
   const toggle=treeMode&&children?'<button type="button" class="iconbtn branch-toggle" data-branch="'+escape(r.id)+'" aria-expanded="'+String(!collapsed.has(r.id))+'" aria-label="'+escape((collapsed.has(r.id)?'Expand ':'Collapse ')+r.title)+'"><span aria-hidden="true">'+(collapsed.has(r.id)?'▸':'▾')+'</span></button>':'';
   const due=r.due?'<small class="item-due'+(!done(r)&&r.due<range.today?' overdue':'')+'">Due '+escape(r.due)+'</small>':'';
-  return '<tr><td class="card-title"><div class="tree-item" style="--depth:'+Math.min(depth,7)+'">'+toggle+'<span class="tree-number">'+number+'</span><div><button class="textbtn" data-edit="'+escape(r.id)+'">'+escape(r.title)+'</button><br><span class="muted">'+escape(r.id)+' · '+escape(r.scenario)+'</span></div></div></td>'+
-   '<td data-label="Environment">'+escape(r.environment)+'</td><td data-label="Status">'+pill(r.status)+'</td><td data-label="Priority">'+pill(r.priority)+'</td><td data-label="Owner">'+escape(r.owner||'Unassigned')+due+'</td><td data-label="Next action" class="card-wide">'+escape(r.next||'—')+'</td><td class="card-actions"><button class="secondary child-button" data-child="'+escape(r.id)+'" aria-label="Add sub-item under '+escape(r.title)+'">'+icon('plus')+' Sub-item</button> '+evidenceButton('item',r.id,r.title)+'</td></tr>';
+  return '<tr><td class="card-title">'+pick(r)+'<div class="tree-item" style="--depth:'+Math.min(depth,7)+'">'+toggle+'<span class="tree-number">'+number+'</span><div><button class="textbtn" data-edit="'+escape(r.id)+'">'+escape(r.title)+'</button><br><span class="muted">'+escape(r.id)+' · '+escape(r.scenario)+'</span></div></div></td>'+
+   '<td data-label="Environment">'+escape(r.environment)+'</td><td data-label="Status">'+quickCell(r,'status')+'</td><td data-label="Priority">'+quickCell(r,'priority')+'</td><td data-label="Owner">'+escape(r.owner||'Unassigned')+due+'</td><td data-label="Next action" class="card-wide">'+escape(r.next||'—')+'</td><td class="card-actions"><button class="secondary child-button" data-child="'+escape(r.id)+'" aria-label="Add sub-item under '+escape(r.title)+'">'+icon('plus')+' Sub-item</button> '+evidenceButton('item',r.id,r.title)+'</td></tr>';
  }).join('')||'<tr><td class="empty card-wide" colspan="7">'+(records.length?'No items match this view.':'No items yet. Add an item to start your tree.')+'</td></tr>';
 }
 function recordsPage(view) {
@@ -295,7 +376,7 @@ function recordsPage(view) {
  const kind = (customView(view)?.kind||selectedKind)??(view==='Go-Live Sign-off'?'Sign-off':['Production Readiness','Pending Checks'].includes(view)?'Validation':'Issue');
  const owners=[...new Set(records.map(record=>record.owner?.trim()).filter(owner=>owner&&owner!=='Unassigned'))].sort((a,b)=>a.localeCompare(b));
  const workFilters=view==='My Work'?'<select id="work-scope" aria-label="Work category">'+options(workScopes)+'</select><select id="owner-filter" aria-label="Filter by owner">'+options(['All owners','Unassigned',...owners])+'</select>':'';
- return pageHeading(view)+'<section class="panel"><div class="filterbar"><input id="search" type="search" aria-label="Search items" placeholder="Search items…">'+workFilters+'<select id="env-filter" aria-label="Filter by environment">'+options(['All environments',...environments,'Unspecified'])+'</select><select id="status-filter" aria-label="Filter by status">'+options(view==='My Work'?['All statuses','Open','In progress','Blocked']:['All statuses',...statuses])+'</select><button class="secondary" data-new="'+kind+'">'+icon('plus')+' Add '+kind.toLowerCase()+'</button></div><p class="muted" id="record-count" aria-live="polite"></p><div class="tablewrap"><table class="responsive-records"><thead><tr><th scope="col">Item</th><th scope="col">Environment</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Owner / due</th><th scope="col">Next action</th><th scope="col">Actions</th></tr></thead><tbody id="tablebody"></tbody></table></div></section>';
+ return pageHeading(view)+'<section class="panel"><div class="filterbar"><input id="search" type="search" aria-label="Search items" placeholder="Search items…">'+workFilters+'<select id="env-filter" aria-label="Filter by environment">'+options(['All environments',...environments,'Unspecified'])+'</select><select id="status-filter" aria-label="Filter by status">'+options(view==='My Work'?['All statuses','Open','In progress','Blocked']:['All statuses',...statuses])+'</select><button class="secondary" data-new="'+kind+'">'+icon('plus')+' Add '+kind.toLowerCase()+'</button></div><div id="result-actions"></div><div id="board" hidden></div><p class="muted" id="record-count" aria-live="polite"></p><div class="tablewrap"><table class="responsive-records"><thead><tr><th scope="col">Item</th><th scope="col">Environment</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Owner / due</th><th scope="col">Next action</th><th scope="col">Actions</th></tr></thead><tbody id="tablebody"></tbody></table></div></section>';
 }
 function library() {
  return pageHeading('Checklist Library')+'<div class="library">'+templateItems.map((t,index)=>'<section class="template">'+pill(t.scenario)+'<h2>'+escape(t.title)+'</h2><ul>'+t.steps.map(step=>'<li>'+escape(step)+'</li>').join('')+'</ul><button class="secondary" data-template="'+index+'">Use checklist</button></section>').join('')+'</div>';
@@ -312,28 +393,6 @@ function summaryText(scope) {
 function summaryPage() {
  return pageHeading('Resolution Summary')+'<section class="panel"><div class="filterbar"><select id="summary-scope" aria-label="Summary scope">'+options(['All items','Completed items','Confirmed Findings','Pending Investigation',...environments,'Production Readiness','Go-Live Sign-off'])+'</select><button class="secondary" id="copy">Copy summary</button><button class="secondary" id="download">Download summary</button></div><label>Handover text<textarea id="summary-text" class="summary" readonly>'+escape(summaryText('All items'))+'</textarea></label></section>';
 }
-let dashboardMotionScheduled=false;
-function scheduleDashboardMotion() {
- const connection=navigator.connection;
- if(dashboardMotionScheduled||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches||
-    connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType)) return;
- dashboardMotionScheduled=true;
- const run=async()=>{
-  const hero=main.querySelector('.hero');
-  if(!hero||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches) {
-   dashboardMotionScheduled=false;
-   return;
-  }
-  try {
-   const {playDashboardMotion}=await import('./dashboard-motion.js');
-   playDashboardMotion(hero);
-  } catch { /* The dashboard remains usable if the animation module fails. */ }
- };
- requestAnimationFrame(()=>{
-  if('requestIdleCallback' in window) requestIdleCallback(run);
-  else setTimeout(run,180);
- });
-}
 function render() {
  const view=currentView();
  renderNav(view);
@@ -349,14 +408,30 @@ function render() {
   headerNew.dataset.new=customView(view)?.kind||'Issue';
  }
  if(projectToolViews.includes(view)) renderProjectTool(view);
- else if(view==='XML comparison') renderComparison();
- else if(view==='XML Formatter') renderFormatter();
+ else if(view==='XML comparison'||view==='XML Formatter'){
+  main.innerHTML='<div role="status">Opening XML tools…</div>';
+  import('./xml.js').then(module=>{
+   if(currentView()===view)(view==='XML Formatter'?module.renderFormatter:module.renderComparison)();
+  }).catch(()=>{if(currentView()===view)main.textContent='Could not open XML tools. Refresh to retry.'});
+ }
  else if(view==='Release review') renderRelease();
  else if(transportView) renderTransports();
  else if(view==='Overview') {
   main.innerHTML=overview();
   window.updateWorkspaceCopy?.();
-  scheduleDashboardMotion();
+  const areas=[main.querySelector('.metrics'),main.querySelector('.points-total').closest('section'),main.querySelector('.overview-grid')];
+  const prefs=document.createElement('details');prefs.className='layout-prefs';prefs.innerHTML='<summary>Customize</summary>';
+  main.querySelector('.hero-actions').append(prefs);
+  areas.forEach((area,i)=>{
+   if(!area)return;
+   const key='overview-section-'+i;
+   const label=document.createElement('label');label.innerHTML='<input type="checkbox" checked>'+['Key metrics','Open points','Work queue and environments'][i];
+   const check=label.firstChild;
+   try{area.hidden=localStorage.getItem(key)==='off'}catch{}
+   check.checked=!area.hidden;
+   check.onchange=()=>{area.hidden=!check.checked;try{localStorage.setItem(key,check.checked?'on':'off')}catch{}};
+   prefs.append(label);
+  });
  }
  else if(view==='Checklist Library') main.innerHTML=library();
  else if(view==='Resolution Summary') main.innerHTML=summaryPage();
@@ -368,7 +443,13 @@ function render() {
    if(saved!==undefined&&(!control.options||Array.from(control.options).some(option=>option.value===saved))) control.value=saved;
   }
   recordTable(view);
-  main.querySelector('.filterbar').addEventListener('input',()=>recordTable(view));
+  let timer;
+  const filters=main.querySelector('.filterbar');
+  filters.addEventListener('input',e=>{
+   clearTimeout(timer);
+   const update=()=>{if(filters.isConnected){main.querySelector('#result-actions').dataset.page=0;recordTable(view)}};
+   if(e.target.id==='search'&&records.length>150)timer=setTimeout(update,130);else update();
+  });
  }
 }
 const priorities = ['Critical','High','Medium','Low'];
@@ -667,6 +748,18 @@ function searchProject() {
   return words.every(word=>text.includes(word));
  });
  finder.querySelector('[role=status]').textContent=activeProject.name+' · '+items.length+' results'+(items.length>60?' · Showing first 60. Refine your search.':'');
+ const commands=['Create issue',...views,...customViews().map(v=>v.name),'Group Chat','Community Feed'];
+ const actions=commands.filter(name=>words.every(w=>name.toLowerCase().includes(w))).slice(0,words[0]?8:3);
+ for(const name of actions){
+  if(['Group Chat','Community Feed'].includes(name)&&!workspaceStorage.isAccount)continue;
+  rows.append(workspaceRow([name,'Action'],()=>{
+   finder.close();
+   if(name==='Create issue')newRecord('Issue');
+   else if(name==='Group Chat')location.href='/chat/';
+   else if(name==='Community Feed')location.href='/community/';
+   else go(name);
+  }));
+ }
  for(const item of items.slice(0,60)) {
   const label=item.number?[item.number,item.area,item.description]:[item.title,item.id,item.environment,item.status];
   rows.append(workspaceRow(label,()=>{
@@ -686,129 +779,6 @@ document.addEventListener('keydown',event=>{
   event.preventDefault();openFinder();
  }
 });
-function xmlFields(source) {
- if(!source.trim()||source.length>1000000||/<!ENTITY/i.test(source))throw Error('Enter XML up to 1 million characters without entity declarations.');
- const doc=new DOMParser().parseFromString(source,'application/xml');
- if(doc.querySelector('parsererror'))throw Error('Check the XML syntax and try again.');
- const output=new Map();
- function walk(node,path) {
-  if(path.length>4000||output.size>25000)throw Error('Use a smaller XML excerpt.');
-  for(const attr of node.attributes)if(!attr.name.startsWith('xmlns'))output.set(path+'/@'+attr.name,attr.value);
-  if(!node.children.length)output.set(path,node.textContent.trim());
-  const counters=new Map();
-  for(const child of node.children) {
-   const name=child.localName;
-   const index=(counters.get(name)||0)+1;counters.set(name,index);
-   walk(child,path+'/'+name+'['+index+']');
-  }
- }
- walk(doc.documentElement,'/'+doc.documentElement.localName);
- return output;
-}
-function formatPayload(source,indent) {
- if(!source.trim())throw Error('Paste XML or open a file first.');
- if(source.length>1000000||/<!ENTITY/i.test(source))throw Error('Use up to 1 million characters without entity declarations.');
- const doc=new DOMParser().parseFromString(source,'application/xml');
- const error=doc.querySelector('parsererror');
- if(error)throw Error('Invalid XML. '+error.textContent.trim().slice(0,240));
- if(indent===null)return '';
- const newline=indent?'\n':'';
- let budget=4000000;
- function arrange(el,depth){
-  if(depth>150)throw Error('XML nesting exceeds 150 levels.');
-  const nodes=Array.from(el.childNodes);
-  if(el.getAttribute('xml:space')==='preserve'||!nodes.some(n=>n.nodeType!==3)||
-    nodes.some(n=>n.nodeType===4||(n.nodeType===3&&/[^ \t\r\n]/.test(n.data))))return;
-  const pad=newline+indent.repeat(depth);
-  for(const node of nodes){
-   if(node.nodeType===3){node.remove();continue;}
-   if((budget-=pad.length+indent.length)<0)throw Error('Formatted output too large. Try a smaller excerpt.');
-   if(indent)el.insertBefore(doc.createTextNode(pad+indent),node);
-   if(node.nodeType===1)arrange(node,depth+1);
-  }
-  if(indent)el.appendChild(doc.createTextNode(pad));
- }
- arrange(doc.documentElement,0);
- const declaration=source.match(/^\uFEFF?<\?xml\s[^?]*\?>/)?.[0];
- const serializer=new XMLSerializer();
- return [declaration,...Array.from(doc.childNodes,n=>serializer.serializeToString(n))].filter(Boolean).join(newline);
-}
-function renderFormatter(){
- main.innerHTML=`<h1>XML Formatter</h1><p class="subtitle">Format, compact or check XML locally in this tab. Up to 1 million characters.</p>
- <section class="panel xml-format">
- <div class="actions"><button class="secondary" id="xf-open">Open file</button><input type="file" hidden accept=".xml,.cxml,.txt" id="xf-file">
- <button class="secondary" id="xf-sample">Sample PO</button><button class="secondary" id="xf-clear">Clear</button>
- <select aria-label="Indentation" id="xf-indent"><option value="2">2 spaces</option><option value="4">4 spaces</option><option value="tab">Tabs</option></select>
- <button class="secondary" id="xf-check">Validate</button><button class="secondary" id="xf-mini">Minify</button><button class="primary" id="xf-format">Format XML</button></div>
- <p role="status"></p><div class="compare-grid"><label>Input XML<textarea rows="17" spellcheck="false" autocapitalize="off" placeholder="Paste your XML here…"></textarea></label>
- <label>Output XML<textarea readonly rows="17" spellcheck="false" placeholder="Your result will appear here"></textarea></label></div>
- <div class="actions"><button class="secondary" id="xf-copy" disabled>Copy output</button><button class="secondary" id="xf-save" disabled>Download XML</button></div></section>`;
- const [input,out]=main.querySelectorAll('.xml-format textarea'),status=main.querySelector('.xml-format [role=status]');
- const get=id=>main.querySelector('#xf-'+id),file=get('file'),copy=get('copy'),save=get('save'),indent=get('indent');
- function reset(){out.value='';copy.disabled=save.disabled=true;status.textContent='';}
- input.oninput=reset;
- function run(mode){
-  reset();
-  try{
-   out.value=formatPayload(input.value,mode);
-   copy.disabled=save.disabled=!out.value;
-   status.textContent=mode===null?'Well-formed XML.':(mode?'Formatted':'Minified')+' · '+out.value.length.toLocaleString()+' characters';
-  }catch(e){status.textContent=e.message;}
- }
- get('format').onclick=()=>run(indent.value==='tab'?'\t':' '.repeat(Number(indent.value)));
- get('mini').onclick=()=>run('');
- get('check').onclick=()=>run(null);
- get('clear').onclick=()=>{reset();input.value='';input.focus();};
- get('sample').onclick=()=>{
-  if(input.value&&!confirm('Replace your input with a sample PO?'))return;
-  input.value='<PurchaseOrder number="4500000123"><Supplier>Example Ltd</Supplier><Item line="10"><Material>MAT-100</Material><Quantity>5</Quantity><UnitPrice currency="INR">250.00</UnitPrice></Item></PurchaseOrder>';
-  get('format').click();
- };
- get('open').onclick=()=>file.click();
- file.onchange=async()=>{
-  const f=file.files[0];file.value='';if(!f)return;
-  try{
-   if(f.size>4000000)throw Error();
-   const value=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
-   if(value.length>1000000)throw Error();
-   input.value=value;get('format').click();
-  }catch{status.textContent='Choose a UTF-8 XML file up to 1 million characters.';}
- };
- copy.onclick=async()=>{
-  try{await navigator.clipboard.writeText(out.value);status.textContent='Output copied.';}
-  catch{out.focus();out.select();status.textContent='Output selected. Use Copy on your device.';}
- };
- save.onclick=()=>{
-  const a=document.createElement('a');
-  const xml=out.value.replace(/^(<\?xml\s[^?]*?encoding\s*=\s*["'])[^"']+/i,'$1UTF-8');
-  a.href=URL.createObjectURL(new Blob([xml],{type:'application/xml;charset=utf-8'}));
-  a.download='payload.xml';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
- };
-}
-function renderComparison() {
- main.innerHTML='<h1>XML comparison</h1><p class="subtitle">Compare values and attributes by element name and sibling position. Payloads stay in this tab.</p>'+
- '<form class="panel compare-form"><div class="compare-grid"><label>Reference XML<textarea required rows="9" spellcheck="false"></textarea></label>'+
- '<label>Test XML<textarea required rows="9" spellcheck="false"></textarea></label></div>'+
- '<div class="actions"><button type="reset" class="secondary">Clear</button><button class="primary" type="submit">Compare</button></div>'+
- '<p role="status"></p><div class="differences"></div></form>';
- const panel=main.querySelector('.compare-form'),result=panel.querySelector('.differences'),status=panel.querySelector('[role=status]');
- panel.onreset=()=>{status.textContent='';result.replaceChildren();};
- panel.onsubmit=event=>{
-  event.preventDefault();result.replaceChildren();
-  try {
-   const [left,right]=Array.from(panel.querySelectorAll('textarea'),input=>xmlFields(input.value));
-   const paths=[...new Set([...left.keys(),...right.keys()])].filter(key=>left.get(key)!==right.get(key));
-   status.textContent=paths.length+' differences'+(paths.length>250?' · Showing the first 250':'');
-   for(const path of paths.slice(0,250)) {
-    const line=document.createElement('div');
-    for(const value of [path,left.get(path),right.get(path)]) {
-     const code=document.createElement('code');code.textContent=value??'Missing';line.append(code);
-    }
-    result.append(line);
-   }
-  }catch(error){status.textContent=error.message;}
- };
-}
 async function issueFromChat() {
  if(!location.hash.startsWith('#create-issue?')||!window.readIssueSource)return;
  const params=new URLSearchParams(location.hash.split('?')[1]);

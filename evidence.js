@@ -3,7 +3,7 @@ let evidenceDatabase;
 let evidenceScope;
 let galleryUrls = [];
 function evidenceButton(type,id,title) {
- return '<button class="secondary child-button" data-evidence-type="'+type+'" data-evidence-id="'+escape(id)+'" data-evidence-title="'+escape(title)+'" aria-label="Images for '+escape(title)+'">Images</button>';
+ return '<button class="desk-action" title="View or add images" data-evidence-type="'+type+'" data-evidence-id="'+escape(id)+'" data-evidence-title="'+escape(title)+'" aria-label="Images for '+escape(title)+'"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M3 17l5-5 4 4 4-5 5 6 M15 8a1.6 1.6 0 1 1-3.2 0A1.6 1.6 0 0 1 15 8Z"/></svg></button>';
 }
 function openEvidenceDatabase() {
  if(!evidenceDatabase) {

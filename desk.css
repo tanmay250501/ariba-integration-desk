@@ -117,3 +117,21 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-w
  #tablebody:has(.branch-toggle) .tree-item{--toggle:32px}
  #tablebody .branch-toggle{width:34px;height:38px;top:-7px}
 }
+
+.desk-action-row{display:inline-flex;gap:5px;align-items:center;flex-wrap:nowrap}
+body :is(button,a,summary).desk-action{
+ display:inline-grid;place-items:center;vertical-align:middle;box-sizing:border-box;
+ width:35px;height:35px;min-height:35px;flex:none;padding:0;cursor:pointer;
+ border:1px solid var(--border,#dce3ec);border-radius:9px;color:var(--muted,#52647b);
+ background:var(--sheet,white);text-decoration:none;transition:background-color .14s,border-color .14s,color .14s
+}
+.desk-action svg{display:block;width:18px;height:18px;pointer-events:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}
+body .desk-action:is(:hover,:focus-visible,.following),body details[open]>.desk-action{background:var(--lavender);color:var(--violet);border-color:#89adf4}
+body .desk-action:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+body .desk-action:is(.danger-outline,[aria-label="Report"]):hover{background:#fff0f2;border-color:#f6a8b2;color:#ad243f}
+body .desk-action.danger-outline{color:#c43b49}
+body .card-footer .desk-action{color:var(--violet);background:var(--lavender);border-color:transparent}
+body .card-footer .desk-action:hover{background:#205fdc;color:white}
+summary.desk-action{list-style:none;margin-block:8px}
+summary.desk-action::-webkit-details-marker{display:none}
+@media(pointer:coarse),(max-width:760px){body :is(button,a,summary).desk-action{width:44px;height:44px;min-height:44px}}

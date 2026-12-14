@@ -18,16 +18,27 @@ function node(tag,value,style) {
  if(style) element.className=style;
  return element;
 }
+const actionPaths={"add":"M5 3v10a4 4 0 0 0 4 4h3 M17 12v10 M12 17h10 M3 3h4","picture":"M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M3 17l5-5 4 4 4-5 5 6 M15 8a1.6 1.6 0 1 1-3.2 0A1.6 1.6 0 0 1 15 8Z","Open discussion":"M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-6 4v-5a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z M8 9h8 M8 13h5","Back to feed":"M20 12H4m7-7-7 7 7 7","Report":"M5 21V4c5-5 9 5 15 0v10c-6 5-10-5-15 0","Follow thread":"M18 9a6 6 0 0 0-12 0c0 4-2 6-3 8h18c-1-2-3-4-3-8M10 20q2 3 4 0","Unfollow":"M3 3l18 18M6 7v2c0 4-2 6-3 8h14M10 20q2 3 4 0M10 3a6 6 0 0 1 8 6l1 4","Delete thread":"M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7","Reveal walkthrough":"M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"};
+function actionIcon(control,label){
+ if(!Object.hasOwn(actionPaths,label))return control;
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ path.setAttribute('d',actionPaths[label]);svg.append(path);
+ control.replaceChildren(svg);control.title=label;
+ control.setAttribute('aria-label',label);control.classList.add('desk-action');
+ if(label==='Unfollow')control.classList.add('following');
+ return control;
+}
 function link(text,href) {
  const anchor=node('a',text);
  anchor.href=href;
- return anchor;
+ return actionIcon(anchor,text);
 }
 function button(text,callback) {
  const element=node('button',text);
  element.type='button';
  element.onclick=()=>busy(element,callback);
- return element;
+ return actionIcon(element,text);
 }
 async function busy(control,callback,status=notice) {
  control.disabled=true;
@@ -71,7 +82,7 @@ function card(post) {
  heading.append(labels);
  const footer=node('footer',undefined,'card-footer');
  const replyCount=post.replies+' '+(post.replies===1?'reply':'replies');
- footer.append(node('span',replyCount),link('Open discussion →',postUrl(post.id)));
+ footer.append(node('span',replyCount),link('Open discussion',postUrl(post.id)));
  article.append(heading,node('p',post.body,'body card-body'),footer);
  return article;
 }
@@ -186,8 +197,8 @@ async function showThread(id) {
  const revision=routeRevision;
  const post=await read('thread',{post:id,offset:threadOffset});
  if(revision!==routeRevision) return;
- const back=link('← Back to feed','#feed');
- back.className='thread-back';
+ const back=link('Back to feed','#feed');
+ back.classList.add('thread-back');
  thread.replaceChildren(back);
  if(!post) {
   thread.append(node('p','This conversation is unavailable.','panel'));
@@ -219,14 +230,16 @@ async function showThread(id) {
     q('#delete-thread-status').textContent='';
     q('#delete-thread-dialog').showModal();
    });
-   remove.className='danger-outline';
+   remove.classList.add('danger-outline');
    actions.append(remove);
   }
  }
  article.append(actions);
  if(post.walkthrough) {
   const walkthrough=node('details');
-  walkthrough.append(node('summary','Reveal walkthrough'),node('p',post.walkthrough));
+  const toggle=actionIcon(node('summary'),'Reveal walkthrough');
+  walkthrough.ontoggle=()=>{toggle.title=walkthrough.open?'Hide walkthrough':'Reveal walkthrough';toggle.setAttribute('aria-label',toggle.title)};
+  walkthrough.append(toggle,node('p',post.walkthrough));
   article.append(walkthrough);
  }
  const composer=node('section',undefined,'panel');

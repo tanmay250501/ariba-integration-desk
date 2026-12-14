@@ -1,1 +1,1 @@
-{"name":"Ariba Integration Desk","short_name":"Ariba Desk","start_url":"/","display":"standalone","theme_color":"#16203a","background_color":"#f4f6fa","icons":[{"src":"/desk-blue.png","sizes":"any","type":"image/png"}]}
+{"name":"Ariba Integration Desk","short_name":"Ariba Desk","start_url":"/","display":"standalone","theme_color":"#16203a","background_color":"#f4f6fa","icons":[{"src":"/desk-icon.svg","sizes":"any","type":"image/svg+xml"}]}

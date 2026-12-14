@@ -96,7 +96,10 @@ function release(){
  heading('Transport timeline');
  for(const t of tr.slice().sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))){
   const wait=(t.dependencies||[]).filter(n=>!tr.some(z=>z.number===n&&z.prd==='Imported'));
-  const h=row(t.number+' · '+t.status,'DEV '+t.dev+' → QAS '+t.qas+' → PRD '+t.prd+(wait.length?' · Waiting on '+wait.join(', '):'')+(t.updatedAt?' · '+String(t.updatedAt).slice(0,10):''));
+  const h=row(t.number+' · '+t.status,'DEV '+t.dev+' → QAS '+t.qas+' → PRD '+t.prd+(t.dependencies?.length?' · Prerequisites '+t.dependencies.join(', '):'')+(wait.length?' · Waiting on '+wait.join(', '):'')+(t.updatedAt?' · '+String(t.updatedAt).slice(0,10):''));
+  if(Array.isArray(t.milestones)&&t.milestones.length){
+   const dates=document.createElement('details');dates.innerHTML='<summary>History</summary>'+t.milestones.filter(Boolean).map(m=>'<p>'+esc(new Date(m.at).toLocaleString()+' · '+m.dev+' → '+m.qas+' → '+m.prd+' · '+m.status)+'</p>').join('');h.append(dates)
+  }
   action('Review',()=>{hub.close();go('Transport Requests')},h)
  }
 }
@@ -131,7 +134,7 @@ function alerts(){
  add('Recurring check',{title:'Weekly integration review',repeatDays:'7'});
  for(const r of records.filter(r=>r.track==='Certificate'||+r.repeatDays>0)){
   const n=days(r.due);
-  const h=row(r.title,(r.due?(n<0?'Overdue':n<=7?'Critical':n<=15?'Renew soon':n<=30?'Upcoming':'Tracked')+' · '+r.due:'Set due date')+' · '+r.status);
+  const h=row(r.title,(done(r)?'Completed':r.due?(n<0?'Overdue':n<=7?'Critical':n<=15?'Renew soon':n<=30?'Upcoming':'Tracked')+' · '+r.due:'Set due date')+' · '+r.status);
   action('Review',()=>{hub.close();editRecord(r)},h)
  }
 }
@@ -143,7 +146,16 @@ function knowledge(){
 function reports(){
  heading('Project handover');
  action('Print / PDF',()=>{hub.classList.add('printing');window.print();hub.classList.remove('printing')});
- action('Excel CSV',()=>{
+ action('Excel workbook',async()=>{
+ const {workbook}=await import('./workbook.js');
+ const rows=(keys,items)=>[keys,...items.map(r=>keys.map(k=>r[k]))];
+ const file=workbook([
+ ['Handover',rows(['id','title','kind','environment','status','priority','owner','due','error','cause','resolution','testing','next','ticket'],records)],
+ ['Transports',rows(['number','module','area','description','dev','qas','prd','status','dependencies'],readTransports())],
+ ['Readiness',rows(['title','environment','owner','due','status','approver','decision','date'],records.filter(r=>r.kind!=='Issue'))]]);
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='project-handover.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+ });
+ action('CSV',()=>{
  const keys=['id','title','kind','environment','status','priority','owner','due','error','cause','resolution','next','ticket'];
  const csv=[keys,...records.map(r=>keys.map(k=>r[k]??''))].map(line=>line.map(v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv'}));a.download='handover.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)

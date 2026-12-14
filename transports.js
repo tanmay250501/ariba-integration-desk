@@ -118,6 +118,10 @@ async function submitTransport(event) {
  if(!record.number||!record.module||!record.area) return transportError('Enter a TR number, module, and area.');
  loadTransports();
  const original=transportDraft?.number;
+ record.updatedAt=new Date().toISOString();
+ const history=Array.isArray(transportDraft?.milestones)?transportDraft.milestones.slice(-99):[];
+ if(!transportDraft||['dev','qas','prd','status'].some(k=>record[k]!==transportDraft[k]))history.push({at:record.updatedAt,dev:record.dev,qas:record.qas,prd:record.prd,status:record.status});
+ record.milestones=history;
  if(transports.some(item=>item.number===record.number&&item.number!==original)) return transportError('This TR number already exists.');
  const updated=original?transports.map(item=>{
   if(item.number===original) return record;

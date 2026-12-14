@@ -488,9 +488,10 @@ function closeRoom() {
 const bell=document.createElement('button');
 bell.type='button';bell.title='In-app notification preference';
 const alertKey=()=> 'desk-chat-alert:'+userId+':'+room.id;
-function updateBell(){bell.textContent=localStorage.getItem(alertKey())||'All alerts'}
-bell.onclick=()=>{const choices=['All alerts','Mentions','Muted'];localStorage.setItem(alertKey(),choices[(choices.indexOf(bell.textContent)+1)%3]);updateBell()};
-q('#members-dialog').append(bell);
+function updateBell(){bell.textContent=localStorage.getItem(alertKey())||'All alerts';bell.setAttribute('aria-label','Message alerts · '+bell.textContent+'. Press to change.')}
+bell.onclick=()=>{const choices=['All alerts','Mentions','Muted'];localStorage.setItem(alertKey(),choices[(choices.indexOf(bell.textContent)+1)%3]);updateBell();q('#jump-latest')?.remove()};
+const pref=el('label','New messages while reading earlier chat · ');pref.append(bell);
+ q('#members-dialog').append(pref);
 async function openRoom(group) {
  if(sending) return;
  closeMessagePopover();

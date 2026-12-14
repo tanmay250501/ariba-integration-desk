@@ -43,7 +43,9 @@ function removeEvidence(ids) {
  if(window.cloudEvidence) return window.cloudEvidence.remove(ids);
  return evidenceTransaction('readwrite',store=>{ ids.forEach(id=>store.delete(id)); });
 }
+let galleryWatch;
 function clearGallery() {
+ galleryWatch?.disconnect();
  galleryUrls.forEach(url=>URL.revokeObjectURL(url));
  galleryUrls=[];
  document.querySelector('#image-gallery').replaceChildren();
@@ -52,35 +54,42 @@ function imageStatus(message) {
  document.querySelector('#image-status').textContent=message;
 }
 async function renderEvidence(scope) {
- const images=await listEvidence(scope);
- if(evidenceScope!==scope) return;
+ const cloud=window.cloudEvidence;
+ const images=cloud?await cloud.list(scope,null,true):await listEvidence(scope);
+ if(evidenceScope!==scope)return;
  clearGallery();
  const gallery=document.querySelector('#image-gallery');
- if(!images.length) {
-  gallery.textContent='No images attached yet.';
-  return;
- }
- images.sort((a,b)=>a.added-b.added).forEach(image=>{
-  const url=URL.createObjectURL(image.file);
-  galleryUrls.push(url);
-  const card=document.createElement('figure');
-  card.innerHTML='<a href="'+url+'" target="_blank" rel="noopener noreferrer"><img loading="lazy" decoding="async" src="'+url+'" alt="'+escape(image.name)+'"></a>'+
-   '<figcaption><span>'+escape(image.name)+'</span><button class="textbtn danger" type="button" data-remove-image="'+escape(image.id)+'" aria-label="Remove '+escape(image.name)+'">Remove</button></figcaption>';
-  gallery.append(card);
-  const img=card.querySelector('img');
-  if(image.file.size>150000&&window.createImageBitmap){
-   const listener=new IntersectionObserver(entries=>{
-    if(!entries[0].isIntersecting)return;
-    listener.disconnect();
-    createImageBitmap(image.file,{resizeWidth:420,resizeQuality:'high'}).then(bitmap=>{
-     if(!card.isConnected){bitmap.close();return}
-     const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
-     c.getContext('2d').drawImage(bitmap,0,0);bitmap.close();
-     c.toBlob(blob=>{if(blob&&card.isConnected){const thumb=URL.createObjectURL(blob);galleryUrls.push(thumb);img.src=thumb}},'image/webp',0.84)
-    }).catch(()=>{});
-   });listener.observe(card);
+ if(!images.length){gallery.textContent='No images attached yet.';return}
+ const lookup=new Map();
+ const watch=galleryWatch=new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){
+   watch.unobserve(entry.target);
+   const load=lookup.get(entry.target);if(load)load().catch(()=>imageStatus('Preview unavailable. Open the original to retry.'));
   }
- });
+ },{rootMargin:'120px'});
+ for(const image of images.sort((a,b)=>a.added-b.added)){
+  const card=document.createElement('figure');card.style.minHeight='120px';
+  card.innerHTML='<button type="button" class="preview-original">Open original</button><figcaption><span>'+escape(image.name)+'</span><button class="textbtn danger" type="button" data-remove-image="'+escape(image.id)+'" aria-label="Remove '+escape(image.name)+'">Remove</button></figcaption>';
+  const b=card.firstChild;
+  const url=blob=>{const u=URL.createObjectURL(blob);galleryUrls.push(u);return u};
+  let original=image.file;
+  b.onclick=async()=>{
+   try{
+    original??=await cloud.original(image.id);
+    if(!card.isConnected)throw Error();
+    if(!evidenceTypes.has(original.type)){const download=document.createElement('a');download.href=url(original);download.download=image.name;download.click();return}
+    const a=document.createElement('a');a.href=url(original);a.target='_blank';a.rel='noopener noreferrer';a.click();
+   }catch{imageStatus('Original could not be opened.')}
+  };
+  lookup.set(card,async()=>{
+   const {thumbnail}=await import('./thumb.js');
+   const thumb=await thumbnail(scope,image,async()=>original??=await cloud.original(image.id));
+   if(!card.isConnected||!thumb)return;
+   const img=document.createElement('img');img.alt=image.name;img.src=url(thumb);img.decoding='async';b.prepend(img);
+   if(cloud)original=null;
+  });
+  gallery.append(card);watch.observe(card);
+ }
 }
 async function addEvidence(files) {
  const scope=evidenceScope;

@@ -1,5 +1,5 @@
 // Cache only the public interface. Account data and API calls never enter this cache.
-const assets=['/','/index.html','/hub.css','/workbook.js','/desk-icon.svg','/desk.webmanifest','/hub.js','/desk.js','/desk.css','/data.js','/projects.js','/app.js','/backup.js','/guard.js','/style.css','/studio.css','/xml.js','/button-wait.js','/project-tools.js','/assistant.js','/transports.js','/evidence.js','/account/start.js','/account/storage.js','/account/access.css','/account/config.js','/account/presence.js','/account/recovery.js','/account/sign-in.js','/account/telemetry.js','/account/copy.js'];
+const assets=['/','/index.html','/hub.css','/thumb.js','/workbook.js','/desk-icon.svg','/desk.webmanifest','/hub.js','/desk.js','/desk.css','/data.js','/projects.js','/app.js','/backup.js','/guard.js','/style.css','/studio.css','/xml.js','/button-wait.js','/project-tools.js','/assistant.js','/transports.js','/evidence.js','/account/start.js','/account/storage.js','/account/access.css','/account/config.js','/account/presence.js','/account/recovery.js','/account/sign-in.js','/account/telemetry.js','/account/copy.js'];
 self.addEventListener('fetch',e=>{
  const url=new URL(e.request.url);
  if(e.request.method!=='GET'||url.origin!==location.origin||!assets.includes(url.pathname)||url.search)return;

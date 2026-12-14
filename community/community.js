@@ -96,7 +96,7 @@ async function showFeed(append=false) {
   posts.replaceChildren();
   feedOffset=0;
  }
- window.relatedDeskPosts=data.posts;
+
  posts.append(...data.posts.map(card));
  if(!append&&!data.posts.length) posts.append(node('p','No conversations match these filters.','panel'));
  feedOffset+=data.posts.length;
@@ -159,7 +159,9 @@ function replyCard(post,reply) {
  const article=node('article',undefined,'entry'+(reply.parent?' nested':'')+(reply.pinned?' accepted':''));
  const header=meta(reply);
  header.append(tag(reply.kind==='answer'?'Answer':'Comment'));
- if(reply.pinned) header.append(tag('Accepted answer','badge'));
+ if(reply.pinned)header.append(tag('Verified by thread author','badge'));
+ const points=(Number(reply.accepted_count)||0)*10;
+ if(points)header.append(tag(points+' reputation · 10 per accepted fix','badge'));
  if(reply.accepted_count>0)header.append(tag(reply.accepted_count+' accepted fixes','badge'));
  if(reply.accepted_count>0) header.append(tag('First Accepted Fix','badge'));
  if(reply.cig_count>=3) header.append(tag('CIG Troubleshooter','badge'));
@@ -213,9 +215,19 @@ async function showThread(id) {
  header.append(tag(post.topic));
  if(post.accepted) header.append(tag('Answered','badge'));
  article.append(header,node('p',post.body,'body'));
- for(const other of (window.relatedDeskPosts||[]).filter(p=>p.id!==post.id&&p.topic===post.topic).slice(0,3)){
-  article.append(link('Related · '+other.body.slice(0,65),postUrl(other.id)),node('br'));
- }
+ const related=node('details');related.append(node('summary','Related questions'));article.append(related);
+ related.ontoggle=async()=>{
+  if(!related.open||related.children.length>1)return;
+  const status=node('p','Finding related questions…');related.append(status);
+  try{
+   const candidates=await read('feed',{feed:'all',topic:post.topic,search:'',offset:0});
+   const words=new Set(post.body.toLowerCase().match(/[a-z0-9_-]{4,}/g)||[]);
+   const score=p=>(p.body.toLowerCase().match(/[a-z0-9_-]{4,}/g)||[]).filter(w=>words.has(w)).length;
+   const other=candidates.posts.filter(p=>p.id!==id&&p.kind==='question').sort((a,b)=>score(b)-score(a)).slice(0,4);
+   status.textContent=other.length?'':'No other questions in this topic yet.';
+   for(const p of other)related.append(link(p.body.slice(0,100),postUrl(p.id)),node('br'));
+  }catch{status.textContent='Related questions unavailable.'}
+ };
  if(post.screenshot) {
   const image=node('img');
   image.src=post.screenshot;

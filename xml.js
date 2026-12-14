@@ -1,3 +1,4 @@
+let carry='';
 function xmlFields(source) {
  if(!source.trim()||source.length>1000000||/<!ENTITY/i.test(source))throw Error('Enter XML up to 1 million characters without entity declarations.');
  const doc=new DOMParser().parseFromString(source,'application/xml');
@@ -51,7 +52,7 @@ function renderFormatter(){
  <div class="actions"><button class="secondary" id="xf-open">Open file</button><input type="file" hidden accept=".xml,.cxml,.txt" id="xf-file">
  <button class="secondary" id="xf-sample">Sample PO</button><button class="secondary" id="xf-clear">Clear</button><button class="secondary" id="xf-full">Focus mode</button>
  <select aria-label="Indentation" id="xf-indent"><option value="2">2 spaces</option><option value="4">4 spaces</option><option value="tab">Tabs</option></select>
- <button class="secondary" id="xf-check">Validate</button><button class="secondary" id="xf-mini">Minify</button><button class="primary" id="xf-format">Format XML</button></div>
+ <button class="secondary" id="xf-compare">Compare XML</button><button class="secondary" id="xf-check">Validate</button><button class="secondary" id="xf-mini">Minify</button><button class="primary" id="xf-format">Format XML</button></div>
  <p role="status"></p><div class="compare-grid"><label>Input XML<textarea rows="17" spellcheck="false" autocapitalize="off" placeholder="Paste your XML here…"></textarea></label>
  <label>Output XML<textarea readonly rows="17" spellcheck="false" placeholder="Your result will appear here"></textarea></label></div>
  <div class="actions"><button class="secondary" id="xf-copy" disabled>Copy output</button><button class="secondary" id="xf-save" disabled>Download XML</button></div>
@@ -61,6 +62,8 @@ function renderFormatter(){
  <div id="xf-preview"></div></details></section>`;
  const [input,out]=main.querySelectorAll('.xml-format textarea'),status=main.querySelector('.xml-format [role=status]');
  const get=id=>main.querySelector('#xf-'+id),file=get('file'),copy=get('copy'),save=get('save'),indent=get('indent');
+ get('compare').onclick=()=>{carry=input.value;go('XML comparison')};
+ if(carry){input.value=carry;carry=''}
  const preview=get('preview');
  get('full').onclick=()=>{
   const on=preview.closest('.xml-format').classList.toggle('expanded');
@@ -171,17 +174,29 @@ function renderComparison() {
  '<div class="actions"><button type="reset" class="secondary">Clear</button><button class="primary" type="submit">Compare</button></div>'+
  '<p role="status"></p><div class="differences"></div></form>';
  const panel=main.querySelector('.compare-form'),result=panel.querySelector('.differences'),status=panel.querySelector('[role=status]');
+ if(carry){panel.querySelector('textarea').value=carry;carry=''}
+ const format=document.createElement('button');format.type='button';format.className='secondary';format.textContent='Format reference';
+ format.onclick=()=>{carry=panel.querySelector('textarea').value;go('XML Formatter')};panel.querySelector('.actions').prepend(format);
  panel.onreset=()=>{status.textContent='';result.replaceChildren();};
  panel.onsubmit=event=>{
   event.preventDefault();result.replaceChildren();
   try {
    const [left,right]=Array.from(panel.querySelectorAll('textarea'),input=>xmlFields(input.value));
    const paths=[...new Set([...left.keys(),...right.keys()])].filter(key=>left.get(key)!==right.get(key));
-   status.textContent=paths.length+' differences'+(paths.length>250?' · Showing the first 250':'');
+   status.textContent=paths.length+(paths.length===1?' difference':' differences')+(paths.length>250?' · Showing the first 250':'');
    for(const path of paths.slice(0,250)) {
     const line=document.createElement('div');
-    for(const value of [path,left.get(path),right.get(path)]) {
-     const code=document.createElement('code');code.textContent=value??'Missing';if(value!==path)code.style.background='var(--lavender)';line.append(code);
+    const title=document.createElement('code');title.textContent=path;line.append(title);
+    const a=left.get(path),b=right.get(path);
+    let start=0,end=0;
+    if(a&&b){
+     while(start<Math.min(a.length,b.length)&&a[start]===b[start])start++;
+     while(end<Math.min(a.length,b.length)-start&&a.at(-end-1)===b.at(-end-1))end++;
+    }
+    for(const [n,value] of [a,b].entries()){
+     const cell=document.createElement('code'),mark=document.createElement('mark'),label=document.createElement('small');
+     label.textContent=n?'Test':'Reference';mark.textContent=value===undefined?'Missing':value.slice(start,value.length-end)||'∅';
+     cell.append(label,value?.slice(0,start)||'',mark,end?value.slice(-end):'');line.append(cell)
     }
     result.append(line);
    }

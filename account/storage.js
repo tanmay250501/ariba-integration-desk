@@ -27,6 +27,10 @@ export async function accountStorage(client, userId) {
       return write(key, async previous => {
         const payload = JSON.parse(value);
         let result;
+        if(previous&&/^ariba-desk-(records-v2|transports-v1)(:[a-zA-Z0-9_-]+)?$/.test(key)&&Array.isArray(payload)&&Array.isArray(previous.payload)&&payload.length>previous.payload.length&&payload.length-previous.payload.length<=100&&previous.payload.every((r,i)=>JSON.stringify(r)===JSON.stringify(payload[i]))){
+          const revision=requireResult(await client.rpc('desk_append',{storage_name:key,expected:previous.revision,additions:payload.slice(previous.payload.length)}));
+          values.set(key,{...previous,payload,revision});return;
+        }
         if(previous && /^ariba-desk-records-v2(?::[a-zA-Z0-9_-]+)?$/.test(key) && Array.isArray(payload) && payload.length===previous.payload.length){
           const changes=[];
           for(let i=0;i<payload.length;i++){
@@ -119,7 +123,8 @@ export function accountEvidence(client,userId) {
       cleanup=drain().finally(()=>{ cleanup=undefined; });
       return cleanup;
     },
-    async list(scope, projectId) {
+    async original(id){return requireResult(await bucket.download(path(id)))},
+    async list(scope, projectId,metadataOnly=false) {
       let query = metadata().select('id,scope,name,added').eq('owner_id',userId).order('added').order('id');
       if (scope) query = query.eq('scope',scope);
       else if(projectId) query = query.like('scope','["'+projectId+'",%');
@@ -129,6 +134,7 @@ export function accountEvidence(client,userId) {
         rows.push(...page);
         if (page.length<200) break;
       }
+      if(metadataOnly)return rows;
       const images=[];
       for (let offset=0;offset<rows.length;offset+=6) {
         images.push(...await Promise.all(rows.slice(offset,offset+6).map(async row=>({

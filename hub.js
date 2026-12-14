@@ -21,14 +21,25 @@ function item(r,parent=pane){
 }
 function add(label,t){action(label,()=>{hub.close();newRecord('Validation',t)})}
 const days=d=>Math.ceil((Date.parse(d)-Date.parse(currentDateRange().today))/86400000);
-const urgent=()=>records.filter(r=>!done(r)&&(r.priority==='Critical'||r.status==='Blocked'||r.due&&days(r.due)<=(r.track==='Certificate'?30:7)));
+const urgent=()=>{
+ const today=Date.parse(currentDateRange().today);
+ return records.filter(r=>(!done(r)||r.track==='Certificate')&&(r.priority==='Critical'||r.status==='Blocked'||r.due&&Date.parse(r.due)-today<=(r.track==='Certificate'?30:7)*86400000))
+};
 let inbox=[];
 async function refreshInbox(){
  if(!session||document.hidden)return;
  const {data,error}=await session.client.rpc('desk_inbox');
  if(!error){inbox=data.filter(e=>e.at_time>(get('last-read')||''));badge()}
 }
-if(session){refreshInbox().catch(()=>{});document.addEventListener('visibilitychange',()=>refreshInbox().catch(()=>{}));setInterval(()=>refreshInbox().catch(()=>{}),120000)}
+if(session){
+ let timer,live=false;
+ const invalidate=()=>{clearTimeout(timer);timer=setTimeout(()=>refreshInbox().catch(()=>{}),350)};
+ session.client.channel('desk-typing:'+uid,{config:{private:true}}).on('broadcast',{event:'work-update'},invalidate).subscribe(state=>{live=state==='SUBSCRIBED';if(live)invalidate()});
+ document.addEventListener('visibilitychange',invalidate);
+ setInterval(()=>{if(!live)invalidate()},120000);
+ setInterval(()=>{if(live)invalidate()},600000);
+ invalidate()
+}
 function badge(){const n=urgent().length+inbox.length;open.dataset.alert=n||'';open.title='Project centre · '+n+' alerts';}
 const calls=async(op,x={})=>{const {data,error}=await session.client.rpc('desk_work',{op,x});if(error)throw error;return data};
 let generation=0;
@@ -81,18 +92,34 @@ async function team(){
  select.onchange=()=>draw().catch(fail);await draw()
 }
 function release(){
- const tr=readTransports(),pending=tr.filter(t=>t.prd!=='Imported'&&t.status!=='Cancelled');
- const checks=records.filter(r=>r.kind==='Validation'||r.kind==='Sign-off'||r.environment==='PRD'||r.priority==='Critical'||r.status==='Blocked');
- const complete=checks.filter(done).length,total=checks.length+pending.length+tr.filter(t=>t.prd==='Imported').length;
- const score=total?Math.round((complete+tr.filter(t=>t.prd==='Imported').length)*100/total):0;
- const blockers=checks.filter(r=>!done(r));
- const ready=total&&!pending.length&&!blockers.length&&records.some(r=>r.kind==='Sign-off'&&r.status==='Approved'&&r.decision==='Go');
- html('<div class="score"><small>RECORDED READINESS</small><h2>'+score+'% · '+(ready?'Ready for final review':total?'Hold':'Awaiting checks')+'</h2><progress max="100" value="'+score+'"></progress><p>'+blockers.length+' outstanding checks or risks · '+pending.length+' pending TRs. Advisory only.</p></div>');
- const target=records.find(r=>r.track==='Cutover'&&r.due&&!done(r));
- if(target)heading(days(target.due)+' days to cutover · '+target.due);
+ const {tr,pending,blockers,score,ready,gaps}=readiness(),signoffs=records.filter(r=>r.kind==='Sign-off');
+ html('<div class="score"><small>RECORDED READINESS</small><h2>'+score+'% · '+(ready?'Go for final review':'No-go')+'</h2><progress max="100" value="'+score+'"></progress><p>'+blockers.length+' open gates · '+pending.length+' pending TRs · '+gaps.length+' dependency gaps. Advisory only.</p></div>');
+ const target=records.filter(r=>r.track==='Cutover'&&r.due&&!done(r)).sort((a,b)=>a.due.localeCompare(b.due))[0];
+ if(target){const n=days(target.due);heading((n<0?Math.abs(n)+' days overdue':n===0?'Cutover today':n+' days to cutover')+' · '+target.due)}
+ heading('Business sign-offs');
+ if(!signoffs.length)row('Missing sign-off','Record a dated Go approval before release.');
+ signoffs.forEach(r=>{const h=row(r.title,[r.approver,r.date,r.decision||'Undecided'].filter(Boolean).join(' · '));action('Review',()=>{hub.close();editRecord(r)},h)});
+ action('Add sign-off',()=>{hub.close();newRecord('Sign-off')});
+ heading('Cutover controls');
  add('Plan cutover',{track:'Cutover',title:'Cutover window',environment:'PRD',steps:['Confirm rollback owner and restore point','Verify transport order','Record manual PRD configuration','Run smoke tests','Confirm business sign-off','Confirm rollback or release decision']});
  add('Manual PRD check',{title:'Manual PRD configuration',environment:'PRD'});
- heading('Open gates');blockers.forEach(r=>item(r));
+ heading('Open gates');
+ html('<p>All work items and active transports count equally. Certificates count as blockers if missing an expiry, blocked or due within seven days. A dated Go approval is required. Missing matrix cells are informational until recorded as validations.</p>');
+ blockers.forEach(r=>{item(r);const missed=r.steps?.filter((_,i)=>!r.checked?.includes(i));if(missed?.length)html('<small>Pending · '+esc(missed.join(' · '))+'</small>')});
+ const links=tr.filter(t=>t.dependencies?.length);
+ if(links.length){
+  heading('Transport dependencies');
+  for(const t of links){
+   const box=html('<div class="flow"></div>');
+   const source=document.createElement('div');box.append(source);
+   for(const n of t.dependencies){
+    const prior=tr.find(z=>z.number===n);
+    const b=action(n+' · '+(prior?.prd||'Missing'),()=>{if(prior){hub.close();reviewTransport(prior)}},source);
+    b.dataset.state=imported.includes(prior)?'good':'due';b.disabled=!prior;
+   }
+   box.append('→');action(t.number,()=>{hub.close();reviewTransport(t)},box)
+  }
+ }
  heading('Transport timeline');
  for(const t of tr.slice().sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)))){
   const wait=(t.dependencies||[]).filter(n=>!tr.some(z=>z.number===n&&z.prd==='Imported'));
@@ -100,25 +127,37 @@ function release(){
   if(Array.isArray(t.milestones)&&t.milestones.length){
    const dates=document.createElement('details');dates.innerHTML='<summary>History</summary>'+t.milestones.filter(Boolean).map(m=>'<p>'+esc(new Date(m.at).toLocaleString()+' · '+m.dev+' → '+m.qas+' → '+m.prd+' · '+m.status)+'</p>').join('');h.append(dates)
   }
-  action('Review',()=>{hub.close();go('Transport Requests')},h)
+  action('Review',()=>{hub.close();reviewTransport(t)},h)
  }
 }
 function matrix(){
  heading('Environment coverage');
  html('<p>Checks with the same title share a row. Select a missing environment to create its validation.</p>');
- const names=new Set(['SOAMANAGER','SM59','WE20','STRUST','DRFOUT',...records.filter(r=>r.kind==='Validation').map(r=>r.title)]);
- for(const name of names){
-  const h=row(name);
+ const names=new Map(),norm=s=>s.trim().replace(/\s+/g,' ').toUpperCase();
+ for(const title of ['SOAMANAGER','SM59','WE20','STRUST','DRFOUT'])names.set(title,{title});
+ for(const r of records){
+  if(r.kind!=='Validation'||['Cutover','Certificate'].includes(r.track))continue;
+  const k=norm(r.title);if(!names.has(k))names.set(k,{title:r.title});
+  if(['DEV','QAS','PRD'].includes(r.environment))(names.get(k)[r.environment]??=[]).push(r)
+ }
+ const grid=html('<div class="config-grid"><b>Check</b><b>DEV</b><b>QAS</b><b>PRD</b></div>');
+ let gaps=0;
+ for(const group of names.values()){
+  const title=document.createElement('span');title.textContent=group.title;grid.append(title);
   for(const env of ['DEV','QAS','PRD']){
-   const found=records.filter(r=>r.title===name&&r.environment===env&&r.kind==='Validation'),r=found.find(a=>!done(a))||found[0];
-   action(env+' · '+(!r?'Add':done(r)?'Done':'Open'),()=>{hub.close();r?editRecord(r):newRecord('Validation',{title:name,environment:env})},h).dataset.state=!r?'missing':done(r)?'good':'due'
+   const found=group[env]||[],r=found.find(x=>x.status==='Blocked')||found.find(x=>!done(x))||found[0];
+   const state=!r?'Missing':r.status==='Blocked'?'Blocked':done(r)?'Done':'Open';
+   if(state!=='Done')gaps++;
+   const b=action(state,()=>{hub.close();r?editRecord(r):newRecord('Validation',{title:group.title,environment:env})},grid);
+   b.setAttribute('aria-label',group.title+' '+env+' · '+state);b.dataset.state=state==='Done'?'good':state==='Open'?'due':'gap';
   }
  }
+ grid.insertAdjacentHTML('beforebegin','<p><strong>'+gaps+' gaps</strong> across '+names.size+' checks · red means missing or blocked.</p>');
 }
 function alerts(){
  heading('Needs attention');window.reviewQueue?.(generation).catch(fail);
  html('<p>Critical and blocked work, due dates within a week and certificates within 30 days. Alerts refresh when you open this panel.</p>');
- if(!urgent().length)row('No outstanding alerts');
+ if(!urgent().length&&!inbox.length)row('No outstanding alerts');
  if(session){
   const rev=generation;
   calls('list').then(list=>{if(rev===generation&&list.length)action('Team · '+list.length+' shared projects',()=>show('Team'))}).catch(fail);
@@ -130,17 +169,31 @@ function alerts(){
   for(const e of inbox)row(e.name+' · '+e.event,e.detail+' · '+new Date(e.at_time).toLocaleString())
  }
  heading('Certificates & recurring checks');
- add('Track certificate',{title:'Certificate renewal',track:'Certificate',environment:'PRD',next:'Set the expiry as Due date and record the system and renewal owner.'});
+ const system=html('<select aria-label="Certificate system">'+options(['Cloud Connector','CIG','STRUST','SAP Business Network'])+'</select>');
+ action('Track certificate',()=>{hub.close();newRecord('Validation',{title:system.value+' certificate renewal',certSystem:system.value,track:'Certificate',environment:'PRD',next:'Set the expiry as Due date and record the system and renewal owner.'})});
  add('Recurring check',{title:'Weekly integration review',repeatDays:'7'});
  for(const r of records.filter(r=>r.track==='Certificate'||+r.repeatDays>0)){
   const n=days(r.due);
-  const h=row(r.title,(done(r)?'Completed':r.due?(n<0?'Overdue':n<=7?'Critical':n<=15?'Renew soon':n<=30?'Upcoming':'Tracked')+' · '+r.due:'Set due date')+' · '+r.status);
-  action('Review',()=>{hub.close();editRecord(r)},h)
+  const h=row(r.title,(done(r)&&r.track!=='Certificate'?'Completed':r.due?(n<0?'Overdue':n<=7?'Critical':n<=15?'Renew soon':n<=30?'Upcoming':'Tracked')+' · '+r.due:'Set due date')+' · '+r.status+' · '+(r.owner||'Unassigned'));
+  action('Review',()=>{hub.close();editRecord(r)},h);
+  if(r.track==='Certificate'){
+   if(n<=30)h.dataset.warning=n<=7?'critical':n<=15?'soon':'upcoming';
+   action('Renew',()=>{
+    const line=row('New expiry','Enter the renewed certificate expiry date.');
+    const input=document.createElement('input');input.type='date';input.min=currentDateRange().today;input.setAttribute('aria-label','New expiry');line.append(input);
+    action('Record renewal',async()=>{
+     if(!input.value||!input.checkValidity()||input.value<=(r.due||''))throw Error('Enter a later expiry date.');
+     const renewals=[...(Array.isArray(r.renewals)?r.renewals:[]),{time:new Date().toISOString(),from:r.due,to:input.value,owner:r.owner}];
+     if(await saveRecords(records.map(x=>x===r?{...x,due:input.value,status:'Open',renewals,updatedAt:new Date().toISOString()}:x))){render();show('Alerts')}
+    },line);h.after(line);input.focus()
+   },h);
+   for(const e of (Array.isArray(r.renewals)?r.renewals:[]).filter(Boolean).slice().reverse())html('<small>Renewed '+esc(String(e.time).slice(0,10))+' · '+esc(e.from||'—')+' → '+esc(e.to)+' · '+esc(e.owner||'Unassigned')+'</small>')
+  }
  }
 }
 function knowledge(){
  const search=html('<input type="search" placeholder="Search error code, transaction or resolution" aria-label="Search solutions">'),out=html('<div></div>');
- const draw=()=>{out.replaceChildren();for(const r of records.filter(r=>done(r)&&r.resolution&&JSON.stringify(r).toLowerCase().includes(search.value.toLowerCase()))){const h=row(r.title,[r.error,r.cause,r.resolution,r.transactions,r.testing].filter(Boolean).join(' · '));out.append(h);action('View',()=>{hub.close();editRecord(r)},h)}if(!out.children.length)out.textContent='No matching fixes. Complete an item with a recommended resolution to add it here.'};
+ const draw=()=>{out.replaceChildren();for(const r of records.filter(r=>done(r)&&r.resolution&&r.solutionMode!=='Keep private to this item'&&JSON.stringify(r).toLowerCase().includes(search.value.toLowerCase()))){const h=row(r.title,[r.error,r.cause,r.resolution,r.transactions,r.configuration,r.testing,r.evidence].filter(Boolean).join(' · '));out.append(h);action('View',()=>{hub.close();editRecord(r)},h)}if(!out.children.length)out.textContent='No matching fixes. Complete an item with a recommended resolution to add it here.'};
  search.oninput=draw;draw()
 }
 function reports(){
@@ -172,15 +225,21 @@ function payload(){
  const source=html('<textarea rows="7" aria-label="Payload" placeholder="Paste XML, JSON or plain text"></textarea>');
  const path=html('<input placeholder="XPath, e.g. //*[local-name()=&quot;RFQID&quot;]" aria-label="XPath">');
  const out=document.createElement('textarea');out.rows=9;out.readOnly=true;out.setAttribute('aria-label','Result');
- const xml=v=>{const doc=new DOMParser().parseFromString(v,'application/xml');if(doc.querySelector('parsererror'))throw Error('Invalid XML. Check tag names and escaping.');return doc};
+ const xml=v=>{if(/<!ENTITY/i.test(v))throw Error('Entity declarations are not supported.');const doc=new DOMParser().parseFromString(v,'application/xml');if(doc.querySelector('parsererror'))throw Error('Invalid XML. Check tag names and escaping.');return doc};
+ if(!source.value)source.placeholder='Paste XML, JSON or plain text';
  const tools={
- 'Mask XML':v=>{const d=xml(v);const secret=/password|token|credential|secret|authorization|iban|apikey|email/i;for(const n of d.querySelectorAll('*')){if(secret.test(n.localName))n.textContent='[REDACTED]';for(const a of n.attributes)if(secret.test(a.localName))a.value='[REDACTED]'}return new XMLSerializer().serializeToString(d)},
+ 'Mask XML':v=>{const d=xml(v);const secret=/password|token|credential|secret|authorization|iban|api[-_]?key|email|private[-_]?key|session[-_]?id/i;for(const n of d.querySelectorAll('*')){if(secret.test(n.localName)||secret.test(n.getAttribute('name')||''))n.textContent='[REDACTED]';for(const a of n.attributes)if(secret.test(a.localName))a.value='[REDACTED]'}return new XMLSerializer().serializeToString(d)},
  XPath:v=>{const d=xml(v);const r=d.evaluate(path.value,d,null,0,null);if(r.resultType<4)return String(r.resultType===1?r.numberValue:r.resultType===2?r.stringValue:r.booleanValue);const a=[];for(let n=r.iterateNext();n&&a.length<500;n=r.iterateNext())a.push(n.textContent);return a.join('\n')||'No matches'},
  'Find IDs':v=>{const d=xml(v),a=[];for(const n of d.querySelectorAll('*'))for(const p of [n,...n.attributes])if(!p.childElementCount&&/^(rfq(id|number)?|po(id|number)?|orderid|supplier(id|number)?|vendor(id)?|erp_?id|payloadid)$/i.test(p.localName))a.push(p.nodeName+' · '+p.textContent);return a.join('\n')||'No identifiers found'},
  JSON:v=>JSON.stringify(JSON.parse(v),null,2),
  'Base64 encode':async v=>(await fileData(new Blob([v]))).split(',')[1],
  'Decode':v=>new TextDecoder().decode(Uint8Array.from(atob(v),c=>c.charCodeAt(0)))};
- for(const [label,fn] of Object.entries(tools))action(label,async()=>{out.value='';if(source.value.length>1500000)throw Error('Use a payload below 1.5 million characters.');out.value=await fn(source.value)});
+ for(const [label,fn] of Object.entries(tools))action(label,async()=>{clearTimeout(pending);out.value='';if(source.value.length>1500000)throw Error('Use a payload below 1.5 million characters.');out.value=await fn(source.value)});
+ const auto=html('<label class="mask-toggle"><input type="checkbox" checked> Automatically preview masked XML</label>').firstChild;
+ let pending;
+ source.oninput=()=>{clearTimeout(pending);out.value='';if(auto.checked&&source.value.trimStart().startsWith('<'))pending=setTimeout(()=>{try{if(source.value.length<=1500000)out.value=tools['Mask XML'](source.value)}catch{}},240)};
+ auto.onchange=source.oninput;
+ 
  pane.append(out);
  for(const v of ['XML Formatter','XML comparison','Line-item Reconciliation'])action(v,()=>{hub.close();go(v)});
 }
@@ -226,7 +285,13 @@ function show(name){
  if(!hub.open)hub.showModal();hub.scrollTop=0;badge();Promise.resolve().then(pages[name]).catch(fail)
 }
 for(const name of Object.keys(pages))action(name,()=>show(name),tabs);
-open.onclick=()=>show('Alerts');hub.onclose=()=>{generation++;pane.replaceChildren()};
+document.addEventListener('click',e=>{const name=e.target.closest('[data-centre]')?.dataset.centre;if(name&&Object.hasOwn(pages,name))show(name)});
+window.projectCentre=show;open.onclick=()=>show('Alerts');hub.onclose=()=>{generation++;pane.replaceChildren()};
+const dock=document.createElement('div');dock.id='mobile-desk';dock.setAttribute('role','navigation');dock.setAttribute('aria-label','Quick access');
+for(const [label,symbol,fn] of [['Home','home',()=>go('Overview')],['My Work','list',()=>go('My Work')],['Find','book',()=>openFinder()],['Alerts','clock',()=>show('Alerts')],['Menu','layers',()=>document.querySelector('#menu').click()]]){
+ const b=action(label,fn,dock);b.innerHTML=icon(symbol)+'<span>'+label+'</span>'
+}
+document.querySelector('.shell').append(dock);
 styleDesk();badge();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',styleDesk);
 document.addEventListener('projectchange',badge);
  window.addEventListener('online',()=>{if(dialog.open)notify('Online again. Review and save your draft.')});
@@ -235,6 +300,10 @@ window.arrangeDesk=areas=>{
  const valid=areas.filter(Boolean);if(!valid.length||!valid.every(a=>a.parentElement===valid[0].parentElement))return;
  const container=valid[0].parentElement,anchor=document.createComment('widgets');container.insertBefore(anchor,valid.at(-1).nextSibling);
  let drag;
+ const picker=main.querySelector('.layout-prefs');
+ if(picker)for(const [i,label] of ['Metrics','Open points','Queue'].entries()){
+  if(areas[i])action('Move '+label+' to top',()=>{container.insertBefore(areas[i],Array.from(container.children).find(n=>valid.includes(n)));save()},picker)
+ }
  const save=()=>set('widgets',Array.from(container.children).filter(n=>valid.includes(n)).map(n=>areas.indexOf(n)).join(','));
  for(const i of (get('widgets')||'0,1,2').split(','))if(areas[i])container.insertBefore(areas[i],anchor);
  for(const a of valid){a.draggable=true;a.ondragstart=e=>{if(e.target===a)drag=a};a.ondragover=e=>{if(drag)e.preventDefault()};a.ondrop=e=>{if(!drag)return;e.preventDefault();container.insertBefore(drag,drag.compareDocumentPosition(a)&4?a.nextSibling:a);save();drag=null};a.ondragend=()=>drag=null}
@@ -255,9 +324,33 @@ main.addEventListener('drop',async e=>{
 window.enrichRecord=r=>{
  const h=document.createElement('details');h.className='wide';h.innerHTML='<summary>Dependencies, reminders & related fixes</summary><label>Requires<select name="requires"><option value="">None</option>'+records.filter(x=>x.id!==r.id).map(x=>'<option value="'+esc(x.id)+'" '+(x.id===r.requires?'selected':'')+'>'+esc(x.title)+'</option>').join('')+'</select></label><label>Repeat after completion (days)<input type="number" min="1" max="3650" name="repeatDays" value="'+esc(r.repeatDays)+'"></label><label>Tracking<select name="track">'+options(['Standard','Certificate','Cutover'],r.track)+'</select></label>';
  form.querySelector('[name=title]').closest('label').after(h);
- const hints=document.createElement('p');h.append(hints);const er=form.querySelector('[name=error]');
- const suggest=()=>{const code=er.value.match(/[a-z]+[-_][\w-]{4,}/i)?.[0]||er.value.trim();hints.textContent=code.length<4?'':records.filter(x=>x.id!==r.id&&done(x)&&x.resolution&&x.error?.toLowerCase().includes(code.toLowerCase())).slice(0,3).map(x=>x.id+' · '+x.resolution).join(' / ');if(hints.textContent)h.open=true};
- er.onchange=suggest;suggest();
+ if(r.track==='Certificate'){
+  const due=form.querySelector('[name=due]'),owner=form.querySelector('[name=owner]');
+  due.closest('label').firstChild.textContent='Certificate expiry';owner.closest('label').firstChild.textContent='Responsible owner';
+  due.required=owner.required=true;
+ }
+ const hints=document.createElement('div');h.append(hints);const er=form.querySelector('[name=error]');
+ const remember=document.createElement('label');remember.innerHTML='<select name="solutionMode">'+options(['Include when resolved','Keep private to this item'],r.solutionMode)+'</select>Solution library';h.insertBefore(remember,hints);
+ const fields=[['cause','Root cause'],['transactions','Transactions'],['configuration','Configuration'],['resolution','Resolution'],['testing','Tests'],['evidence','Evidence']];
+ let timer;
+ const suggest=()=>{
+  hints.replaceChildren();
+  const terms=er.value.toLowerCase().match(/[a-z][a-z0-9_-]{3,}/g)||[];
+  if(!terms.length)return;
+  const ranked=records.filter(x=>x.id!==r.id&&done(x)&&x.resolution&&x.solutionMode!=='Keep private to this item').map(x=>{
+   const value=[x.error,x.title,x.transactions].join(' ').toLowerCase();
+   const score=terms.reduce((n,t)=>n+(value.includes(t)?(/[-_]/.test(t)?20:1):0),0);
+   return {x,score}
+  }).filter(a=>a.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
+  for(const {x} of ranked){
+   const panel=document.createElement('details');panel.className='matched-fix';panel.open=hints.childElementCount===0;
+   panel.innerHTML='<summary>'+esc(x.id+' · '+x.title)+'</summary>'+fields.filter(([k])=>x[k]).map(([k,label])=>'<p><strong>'+label+'</strong><br>'+esc(x[k])+'</p>').join('');
+   const use=action('Fill empty investigation fields',()=>{for(const [k] of fields){const field=form.elements.namedItem(k);if(k!=='evidence'&&field&&!field.value)field.value=x[k]||''}form.dispatchEvent(new Event('input'))},panel);
+   use.type='button';hints.append(panel)
+  }
+  if(ranked.length)h.open=true
+ };
+ er.oninput=()=>{clearTimeout(timer);timer=setTimeout(suggest,200)};suggest();
  const k='draft:'+activeProject.id+':'+(r.id||r.kind);
  if(get('drafts')==='Save drafts on this device'){
   const old=get(k);
@@ -316,7 +409,8 @@ window.purgeLocalEdits=async id=>{
  for(const k of Object.keys(localStorage))if(k.startsWith(key('draft:'+id+':')))localStorage.removeItem(k);
  if(dropPending)await dropPending(id)
 };
-const observe=new MutationObserver(()=>{badge();for(const th of main.querySelectorAll('.tablewrap th:not([data-resize])')){
+let lastRecords,lastProject;
+const observe=new MutationObserver(()=>{if(lastRecords!==records||lastProject!==activeProject){badge();lastRecords=records;lastProject=activeProject}for(const th of main.querySelectorAll('.tablewrap th:not([data-resize])')){
  th.dataset.resize='yes';const handle=document.createElement('span');handle.className='col-resize';th.append(handle);
  handle.onpointerdown=e=>{const x=e.clientX,w=th.offsetWidth;handle.setPointerCapture(e.pointerId);handle.onpointermove=m=>{th.style.width=th.style.minWidth=Math.max(92,w+m.clientX-x)+'px'};handle.onlostpointercapture=()=>handle.onpointermove=null}
 }});

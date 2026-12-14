@@ -294,14 +294,19 @@ function mountResults(view,visible){
  const bar=main.querySelector('#result-actions'),table=main.querySelector('#tablebody'),board=main.querySelector('#board');
  let page=Math.min(Number(bar.dataset.page||0),Math.max(0,Math.ceil(visible.length/60)-1));
  const cards=bar.dataset.cards==='yes';
+ const wrap=table.closest('.tablewrap');wrap.onscroll=null;
+ const virtual=visible.length>100&&!cards&&!bar.dataset.batch&&bar.dataset.paged!=='yes'&&matchMedia('(min-width: 900px)').matches;
  const batch=visible.slice(page*60,page*60+60);
  bar.innerHTML='<button class="secondary" id="layout-toggle">'+(cards?'Table':'Board')+'</button>'+
  '<button class="secondary" id="batch-toggle">'+(bar.dataset.batch?'Cancel selection':'Select items')+'</button>'+
- (visible.length>60?'<button class="secondary" id="prev-page" '+(!page?'disabled':'')+'>Previous</button><span>'+(page*60+1)+'–'+(page*60+batch.length)+' of '+visible.length+'</span><button class="secondary" id="next-page" '+((page+1)*60>=visible.length?'disabled':'')+'>Next</button>':'');
+ (visible.length>100&&!cards&&!bar.dataset.batch&&matchMedia('(min-width: 900px)').matches?'<button class="secondary" id="scroll-mode">'+(virtual?'Use pages':'Continuous scroll')+'</button>':'')+
+ (!virtual&&visible.length>60?'<button class="secondary" id="prev-page" '+(!page?'disabled':'')+'>Previous</button><span>'+(page*60+1)+'–'+(page*60+batch.length)+' of '+visible.length+'</span><button class="secondary" id="next-page" '+((page+1)*60>=visible.length?'disabled':'')+'>Next</button>':'');
  const draw=()=>{bar.dataset.page=page;recordTable(view);table.closest('.tablewrap').scrollTop=0};
  bar.querySelector('#layout-toggle').onclick=()=>{bar.dataset.cards=cards?'no':'yes';draw()};
  bar.querySelector('#batch-toggle').onclick=()=>{bar.dataset.batch=bar.dataset.batch?'':'yes';draw()};
- if(visible.length>60){
+ const mode=bar.querySelector('#scroll-mode');
+ if(mode)mode.onclick=()=>{bar.dataset.paged=virtual?'yes':'no';draw()};
+ if(!virtual&&visible.length>60){
   bar.querySelector('#prev-page').onclick=()=>{page--;draw()};
   bar.querySelector('#next-page').onclick=()=>{page++;draw()};
  }
@@ -335,7 +340,7 @@ function mountResults(view,visible){
    }finally{document.querySelector('#project-select').disabled=false}
   };
  }
- return {batch,cards,pick};
+ return {batch,cards,pick,virtual};
 }
 function recordTable(view) {
  const controls=Array.from(main.querySelectorAll('.filterbar input,.filterbar select'));
@@ -367,24 +372,52 @@ function recordTable(view) {
  for(const {record} of rows) if(record.parentId) childCount.set(record.parentId,(childCount.get(record.parentId)||0)+1);
  const hidden=matching.length-visible.length;
  document.querySelector('#record-count').textContent=matching.length+' '+(matching.length===1?'item':'items')+(hidden?' · '+hidden+' collapsed':'');
- const {batch,cards,pick}=mountResults(view,visible);
+ const {batch,cards,pick,virtual}=mountResults(view,visible);
+ main.querySelector('.tablewrap').classList.toggle('virtual-work',virtual);
  if(cards)return;
  const digits=new Map();
  for(const {depth,number} of rows)digits.set(depth,Math.max(digits.get(depth)||0,number.length));
- document.querySelector('#tablebody').innerHTML=batch.map(({record:r,number,depth})=>{
+ const target=document.querySelector('#tablebody');
+ const formatRows=rowsToShow=>rowsToShow.map(({record:r,number,depth})=>{
   const children=childCount.get(r.id);
   const toggle=treeMode&&children?'<button type="button" class="iconbtn branch-toggle" data-branch="'+escape(r.id)+'" aria-expanded="'+String(!collapsed.has(r.id))+'" aria-label="'+escape((collapsed.has(r.id)?'Expand ':'Collapse ')+r.title)+'"><span aria-hidden="true">'+(collapsed.has(r.id)?'▸':'▾')+'</span></button>':'';
   const due=r.due?'<small class="item-due'+(!done(r)&&r.due<range.today?' overdue':'')+'">Due '+escape(r.due)+'</small>':'';
   return '<tr class="work-row"><td class="card-title">'+pick(r)+'<div class="tree-item '+(depth?'nested':'root-item')+(digits.get(depth)>7?' long-path':'')+'" style="--level:'+Math.min(depth,3)+';--digits:'+Math.min(digits.get(depth),7)+'">'+toggle+'<span draggable="true" class="tree-number" title="Item '+number+'">'+number+'</span><div><button class="textbtn" data-edit="'+escape(r.id)+'">'+escape(r.title)+'</button><br><span class="muted">'+escape(r.id)+' · '+escape(r.scenario)+(progress.has(r.id)?' · '+progress.get(r.id).join('/')+' complete':'')+'</span></div></div></td>'+
    '<td data-label="Environment">'+escape(r.environment)+'</td><td data-label="Status">'+quickCell(r,'status')+'</td><td data-label="Priority">'+quickCell(r,'priority')+'</td><td data-label="Owner">'+escape(r.owner||'Unassigned')+due+'</td><td data-label="Next action" class="card-wide">'+escape(r.next||'—')+'</td><td class="card-actions"><div class="desk-action-row"><button class="desk-action" title="Add sub-item" data-child="'+escape(r.id)+'" aria-label="Add sub-item under '+escape(r.title)+'"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3v10a4 4 0 0 0 4 4h3 M17 12v10 M12 17h10 M3 3h4"/></svg></button> '+evidenceButton('item',r.id,r.title)+'</div></td></tr>';
- }).join('')||'<tr><td class="empty card-wide" colspan="7">'+(records.length?'No items match this view.':'No items yet. Add an item to start your tree.')+'</td></tr>';
+ }).join('');
+ if(virtual){virtualWork(target,visible,formatRows);return}
+ target.innerHTML=formatRows(batch)||'<tr><td class="empty card-wide" colspan="7">'+(records.length?'No items match this view.':'No items yet. Add an item to start your tree.')+'</td></tr>';
+}
+function virtualWork(target,items,formatRows){
+ const wrap=target.closest('.tablewrap'),offsets=[0],heights=new Map();
+ let last=-1,frame=0;
+ function measure(){for(let i=0;i<items.length;i++)offsets[i+1]=offsets[i]+(heights.get(i)||96)}
+ const spacer=h=>'<tr aria-hidden="true" class="scroll-spacer"><td colspan="7" style="height:'+h+'px"></td></tr>';
+ function paint(){
+  frame=0;if(!target.isConnected||wrap.onscroll!==schedule)return;
+  const top=wrap.scrollTop;
+  let lo=0,hi=items.length;
+  while(lo<hi){const m=(lo+hi)>>1;if(offsets[m+1]<=top)lo=m+1;else hi=m}
+  const start=Math.max(0,lo-12),end=Math.min(items.length,lo+Math.ceil(wrap.clientHeight/35)+16);
+  if(start===last&&end===Number(target.dataset.end))return;
+  const anchor=offsets[lo];last=start;target.dataset.end=end;
+  target.innerHTML=spacer(offsets[start])+formatRows(items.slice(start,end))+spacer(offsets[items.length]-offsets[end]);
+  const current=target.querySelectorAll('.work-row');
+  current.forEach((r,i)=>{const height=r.getBoundingClientRect().height;if(height)heights.set(i+start,height)});
+  measure();
+  target.lastElementChild.firstChild.style.height=(offsets[items.length]-offsets[end])+'px';
+  const correction=offsets[lo]-anchor;
+  if(correction)wrap.scrollTop=top+correction
+ }
+ function schedule(){if(!frame)frame=requestAnimationFrame(paint)}
+ measure();wrap.onscroll=schedule;paint()
 }
 function recordsPage(view) {
  const selectedKind=pointKinds.find(point=>point.label===pointViews.get(view)?.filter)?.kind;
  const kind = (customView(view)?.kind||selectedKind)??(view==='Go-Live Sign-off'?'Sign-off':['Production Readiness','Pending Checks'].includes(view)?'Validation':'Issue');
  const owners=[...new Set(records.map(record=>record.owner?.trim()).filter(owner=>owner&&owner!=='Unassigned'))].sort((a,b)=>a.localeCompare(b));
  const workFilters=view==='My Work'?'<select id="work-scope" aria-label="Work category">'+options(workScopes)+'</select><select id="owner-filter" aria-label="Filter by owner">'+options(['All owners','Unassigned',...owners])+'</select>':'';
- return pageHeading(view)+'<section class="panel"><div class="filterbar"><input id="search" type="search" aria-label="Search items" placeholder="Search items…">'+workFilters+'<select id="env-filter" aria-label="Filter by environment">'+options(['All environments',...environments,'Unspecified'])+'</select><select id="status-filter" aria-label="Filter by status">'+options(view==='My Work'?['All statuses','Open','In progress','Blocked']:['All statuses',...statuses])+'</select><button class="secondary" data-new="'+kind+'">'+icon('plus')+' Add '+kind.toLowerCase()+'</button></div><div id="result-actions"></div><div id="board" hidden></div><p class="muted" id="record-count" aria-live="polite"></p><div class="tablewrap"><table class="responsive-records"><thead><tr><th scope="col">Item</th><th scope="col">Environment</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Owner / due</th><th scope="col">Next action</th><th scope="col">Actions</th></tr></thead><tbody id="tablebody"></tbody></table></div></section>';
+ return pageHeading(view)+(view==='Production Readiness'?'<button type="button" class="secondary gate-open" data-centre="Cutover">Readiness · '+readiness().score+'% — Review gates</button>':'')+'<section class="panel"><div class="filterbar"><input id="search" type="search" aria-label="Search items" placeholder="Search items…">'+workFilters+'<select id="env-filter" aria-label="Filter by environment">'+options(['All environments',...environments,'Unspecified'])+'</select><select id="status-filter" aria-label="Filter by status">'+options(view==='My Work'?['All statuses','Open','In progress','Blocked']:['All statuses',...statuses])+'</select><button class="secondary" data-new="'+kind+'">'+icon('plus')+' Add '+kind.toLowerCase()+'</button></div><div id="result-actions"></div><div id="board" hidden></div><p class="muted" id="record-count" aria-live="polite"></p><div class="tablewrap"><table class="responsive-records"><thead><tr><th scope="col">Item</th><th scope="col">Environment</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Owner / due</th><th scope="col">Next action</th><th scope="col">Actions</th></tr></thead><tbody id="tablebody"></tbody></table></div></section>';
 }
 function library() {
  return pageHeading('Checklist Library')+'<div class="library">'+templateItems.map((t,index)=>'<section class="template">'+pill(t.scenario)+'<h2>'+escape(t.title)+'</h2><ul>'+t.steps.map(step=>'<li>'+escape(step)+'</li>').join('')+'</ul><button class="secondary" data-template="'+index+'">Use checklist</button></section>').join('')+'</div>';
@@ -399,7 +432,7 @@ function summaryText(scope) {
  }).join('\n\n');
 }
 function summaryPage() {
- return pageHeading('Resolution Summary')+'<section class="panel"><div class="filterbar"><select id="summary-scope" aria-label="Summary scope">'+options(['All items','Completed items','Confirmed Findings','Pending Investigation',...environments,'Production Readiness','Go-Live Sign-off'])+'</select><button class="secondary" id="copy">Copy summary</button><button class="secondary" id="download">Download summary</button></div><label>Handover text<textarea id="summary-text" class="summary" readonly>'+escape(summaryText('All items'))+'</textarea></label></section>';
+ return pageHeading('Resolution Summary')+'<button type="button" class="secondary gate-open" data-centre="Reports">Project PDF &amp; Excel</button><section class="panel"><div class="filterbar"><select id="summary-scope" aria-label="Summary scope">'+options(['All items','Completed items','Confirmed Findings','Pending Investigation',...environments,'Production Readiness','Go-Live Sign-off'])+'</select><button class="secondary" id="copy">Copy summary</button><button class="secondary" id="download">Download summary</button></div><label>Handover text<textarea id="summary-text" class="summary" readonly>'+escape(summaryText('All items'))+'</textarea></label></section>';
 }
 function render() {
  const view=currentView();
@@ -543,11 +576,12 @@ form.addEventListener('submit',async event=>{
   notify('Choose a valid parent item.');
   return;
  }
- if(!draft.id&&records.some(r=>r.title.trim().toLowerCase()===saved.title.trim().toLowerCase()&&r.environment===saved.environment)&&!confirm('An item with this title already exists in this environment. Add another?'))return;
+ if((!draft.id||draft.title!==saved.title||draft.environment!==saved.environment)&&records.filter(x=>x.id!==draft.id).some(r=>r.title.trim().toLowerCase()===saved.title.trim().toLowerCase()&&r.environment===saved.environment)&&!confirm('An item with this title already exists in this environment. Add another?'))return;
  if(saved.requires&&done(saved)&&!records.some(r=>r.id===saved.requires&&done(r)))return notify('Complete the dependency first.');
  saved.id ||= 'AR-'+crypto.randomUUID().slice(0,8).toUpperCase();
  saved.updatedAt=new Date().toISOString();
  let dep=saved.requires;const chain=new Set([saved.id]);while(dep){if(chain.has(dep))return notify('Circular item dependency.');chain.add(dep);dep=records.find(x=>x.id===dep)?.requires}
+ if(saved.track==='Certificate'&&(!saved.due||!saved.owner?.trim()))return notify('Enter the certificate expiry under Due date and assign an owner.');
  const updated=draft.id?records.map(record=>record.id===saved.id?saved:record):[...records,saved];
  if(done(saved)&&!done(draft)&&Number(saved.repeatDays)>0&&Number(saved.repeatDays)<=3650){
   const date=new Date((saved.due||currentDateRange().today)+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+Number(saved.repeatDays));
@@ -711,19 +745,32 @@ function reviewTransport(item) {
  go('Transport Requests');
  openTransport(item);
 }
+function readiness(){
+ const today=Date.parse(currentDateRange().today),days=d=>Math.ceil((Date.parse(d)-today)/86400000);
+ const tr=readTransports(),pending=tr.filter(t=>t.prd!=='Imported'&&t.status!=='Cancelled');
+ const checks=records.filter(r=>r.track==='Certificate'&&r.kind==='Validation'?(!r.due||days(r.due)<=7||r.status==='Blocked'):true);
+ const signoffs=records.filter(r=>r.kind==='Sign-off');
+ const invalid=r=>r.track==='Certificate'&&r.kind==='Validation'?true:r.kind==='Sign-off'?(r.status!=='Approved'||r.decision!=='Go'||!r.approver||!r.date):!done(r)||r.steps?.some((_,i)=>!r.checked?.includes(i))||(r.requires&&!records.some(x=>x.id===r.requires&&done(x)));
+ const blockers=checks.filter(invalid);
+ const imported=tr.filter(t=>t.prd==='Imported'&&t.status!=='Cancelled');
+ const gaps=imported.filter(t=>t.dependencies?.some(n=>!imported.some(z=>z.number===n)));
+ const total=checks.length+pending.length+imported.length+Number(!signoffs.length);
+ const score=Math.floor(100*(checks.length-blockers.length+imported.length-gaps.length)/total);
+ const ready=score===100;
+ return {tr,pending,blockers,score,ready,gaps};
+}
 function renderRelease() {
- const pending=records.filter(item=>!done(item));
+ const pending=records.filter(item=>!done(item)&&item.track!=='Certificate');
  const critical=pending.filter(item=>item.priority==='Critical');
  const approvals=records.filter(item=>item.kind==='Sign-off');
  const requests=readTransports().filter(item=>item.prd!=='Imported'&&item.status!=='Cancelled');
- const blockers=pending.some(item=>item.status==="Blocked")||requests.some(item=>item.status==="Blocked")||critical.length||approvals.some(item=>item.decision==='No-go');
- const remaining= pending.length||requests.length||!approvals.length||approvals.some(item=>item.decision!=='Go');
- const state=blockers?'Blocked':remaining?'Review required':'Ready for final review';
+ const result=readiness();
+ const state=result.score+'% · '+(result.ready?'Go for final review':'No-go');
  main.innerHTML='<section class="release-review"><h1>Release review</h1><p class="subtitle">Review readiness before recording a go-live decision.</p>'+
   '<div class="panel review-summary"><strong>'+state+'</strong><button class="primary" data-view="Go-Live Sign-off">Review sign-offs</button></div>'+
   '<div class="review-lists"></div></section>';
  const groups=[
-  ['Critical items',critical],['Pending checks',pending.filter(item=>item.kind==='Validation')],
+  ['Blocking gates',result.blockers],['Critical items',critical],['Pending checks',pending.filter(item=>item.kind==='Validation')],
   ['Open issues',pending.filter(item=>item.kind==='Issue')],['Sign-offs',approvals],['Transports awaiting PRD',requests]
  ];
  for(const [name,items] of groups) {
@@ -767,6 +814,10 @@ function searchProject() {
   return words.every(word=>text.includes(word));
  });
  finder.querySelector('[role=status]').textContent=activeProject.name+' · '+items.length+' results'+(items.length>60?' · Showing first 60. Refine your search.':'');
+ if(words[0]){
+  for(const project of projects.filter(p=>words.every(w=>p.name.toLowerCase().includes(w))).slice(0,5))rows.append(workspaceRow([project.name,'Project'],()=>{finder.close();switchProject(project)}));
+  for(const page of ['Alerts','Team','Cutover','Matrix','Solutions','Payloads','Reports','Settings'].filter(p=>words.every(w=>p.toLowerCase().includes(w))))rows.append(workspaceRow([page,'Project centre'],()=>{finder.close();window.projectCentre?.(page)}))
+ }
  const commands=['Create issue',...views,...customViews().map(v=>v.name),'Group Chat','Community Feed'];
  const actions=commands.filter(name=>words.every(w=>name.toLowerCase().includes(w))).slice(0,words[0]?8:3);
  for(const name of actions){

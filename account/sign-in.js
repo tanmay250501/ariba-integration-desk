@@ -5,7 +5,7 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
   gate.setAttribute('aria-labelledby', 'access-heading');
   gate.innerHTML = `
     <div class="access-brand">
-      <div class="access-identity"><img src="/favicon.png" width="40" height="40" alt=""><span id="account-title">Ariba Integration Desk</span></div>
+      <div class="access-identity"><img src="/desk-blue.png" width="40" height="40" alt=""><span id="account-title">Ariba Integration Desk</span></div>
       <div class="access-intro">
         <p class="access-kicker">SAP Ariba workspace</p>
         <p class="access-display">From investigation<br>to go-live.</p>

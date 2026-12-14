@@ -182,6 +182,8 @@ async function loadHealth() {
     const duration=Math.round(performance.now()-started);
     q('#health-status').textContent='Database responded · '+duration+' ms round trip · Checked '+dayTime(health.checked_at);
     q('#health-metrics').replaceChildren(...[
+      ['Database',(health.db_bytes/1e6).toFixed(1)+' MB','Total database size'],
+      ['File storage',(health.file_bytes/1e6).toFixed(1)+' MB',health.file_count+' stored objects'],
       ['New threads',health.posts_24h,'Last 24 hours'],['Replies',health.replies_24h,'Last 24 hours'],
       ['Open reports',health.open_reports,'Awaiting moderation']
     ].map(([label,value,hint])=>{

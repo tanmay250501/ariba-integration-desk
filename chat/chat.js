@@ -1,3 +1,4 @@
+import { reviewDraft, checkHeader } from '/guard.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm';
 import { supabaseUrl, supabaseKey } from '/account/config.js';
 import { trackPresence } from '/account/presence.js';
@@ -328,6 +329,7 @@ editForm.onsubmit=event=>{
  const notice=editForm.querySelector('[role=status]');
  const body=editForm.elements.body.value.trim();
  if(body===draft.body){editDialog.close();return;}
+ if(!reviewDraft(body))return;
  if(!body&&!draft.attachment){notice.textContent='Enter a message before saving.';return;}
  run(event.submitter,async()=>{
   const edited_at=result(await client.rpc('ariba_chat_edit',{room:draft.group,target_message:draft.id,new_body:body,
@@ -567,6 +569,7 @@ async function refreshRoom(initial=false,before=null) {
  const data=await read(room.id,before);
  if(revision!==openRevision||!room) return;
  memberRows=data.members;
+ if(memberRows.some(m=>m.typing))setTimeout(()=>{if(memberRows===data.members){for(const m of memberRows)m.typing=false;displayTyping();}},5100);
  const online=memberRows.filter(m=>m.online).length;
  q('#member-status').textContent=memberRows.length+' members · '+online+' online';
  displayTyping();
@@ -703,7 +706,7 @@ q('#send').onsubmit=event=>{
  event.preventDefault();
  if(!room||sending)return;
  const currentRoom=room.id, body=composer.value.trim(), selected=fileDraft;
- if(!body&&!selected)return;
+ if((!body&&!selected)||!reviewDraft(body))return;
  stopTyping();
  if(!sendDraft||sendDraft.body!==body||sendDraft.file!==selected) {
   sendDraft={id:crypto.randomUUID(),body,file:selected,path:sendDraft?.file===selected?sendDraft.path:undefined};
@@ -715,6 +718,7 @@ q('#send').onsubmit=event=>{
   for(const control of [composer,emojiToggle,mentionToggle,q('#cancel-reply'),q('#attach'),q('#clear-file')])control.disabled=true;
   try {
    if(selected&&!draft.path) {
+    await checkHeader(selected.file,selected.type);
     const prepared=await write('prepare_file',{room:currentRoom,name:selected.file.name});
     try {result(await bucket.upload(prepared.path,selected.file,{contentType:selected.type,upsert:false}));}
     catch(error) {await bucket.remove([prepared.path]).catch(()=>{});throw error;}
@@ -730,14 +734,20 @@ q('#send').onsubmit=event=>{
   }
  });
 };
+let pendingRefresh=false,refreshTimer;
+function scheduleRefresh(){
+ if(document.hidden||refreshTimer)return;
+ refreshTimer=setTimeout(()=>{refreshTimer=null;void pulse();},200);
+}
 async function pulse() {
- if(document.hidden||refreshing)return;
+ if(document.hidden)return;
+ if(refreshing){pendingRefresh=true;return;}
  refreshing=true;
  try {await showGroups();await refreshRoom();}
  catch(error){
   if(error.code==='42501'&&room){closeRoom();status.textContent='You no longer have access to this group.';}
   else if(!room) status.textContent=error.message||'Group Chat is unavailable.';
- } finally {refreshing=false;}
+ } finally {refreshing=false;if(pendingRefresh){pendingRefresh=false;scheduleRefresh();}}
 }
 function syncChatViewport() {
  const viewport=window.visualViewport;
@@ -763,13 +773,22 @@ async function start() {
   }
  }
  const stopPresence=trackPresence(client);
+ let connected=false,lastCheck=Date.now();
  const live=client.channel('desk-typing:'+userId,{config:{private:true}})
-  .on('broadcast',{event:'typing'},signal).subscribe();
- const timer=setInterval(()=>void pulse(),3000);
+  .on('broadcast',{event:'typing'},signal)
+  .on('broadcast',{event:'change'},scheduleRefresh)
+  .subscribe(state=>{
+   connected=state==='SUBSCRIBED';
+   if(connected)scheduleRefresh();
+  });
+ const timer=setInterval(()=>{
+  if(document.hidden||(connected&&Date.now()-lastCheck<20000))return;
+  lastCheck=Date.now();void pulse();
+ },3000);
  document.addEventListener('visibilitychange',pulse);
  client.auth.onAuthStateChange((event,session)=>{
   if(event==='SIGNED_OUT'||(session?.user.id&&session.user.id!==data.user.id)){
-   clearInterval(timer);clearSignals();void client.removeChannel(live);stopPresence();location.reload();
+   clearInterval(timer);clearTimeout(refreshTimer);clearSignals();void client.removeChannel(live);stopPresence();location.reload();
   }
  });
 }

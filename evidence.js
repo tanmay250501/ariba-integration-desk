@@ -78,6 +78,8 @@ async function addEvidence(files) {
   return;
  }
  try {
+  const {checkHeader}=await import('/guard.js');
+  await Promise.all(valid.map(file=>checkHeader(file)));
   await saveEvidence(valid.map(file=>({id:crypto.randomUUID(),scope,file,name:file.name||'Pasted screenshot',added:Date.now()})));
   if(evidenceScope!==scope) return;
   await renderEvidence(scope);

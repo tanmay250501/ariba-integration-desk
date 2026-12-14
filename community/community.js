@@ -1,3 +1,4 @@
+import { reviewDraft } from '/guard.js';
 import { recordReady } from '/account/telemetry.js';
 import { trackPresence } from '/account/presence.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm';
@@ -53,6 +54,7 @@ async function read(mode,options={}) {
  return data;
 }
 async function write(action,input={}) {
+ if(['post','reply'].includes(action)&&!reviewDraft(Object.values(input).filter(v=>typeof v==='string'&&!v.startsWith('data:image/')).join(' ')))throw Error('Sharing cancelled. Review your draft.');
  const {data,error}=await client.rpc('ariba_community_write',{action,input});
  if(error) throw error;
  return data;

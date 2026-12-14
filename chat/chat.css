@@ -184,3 +184,7 @@ dialog form,dialog label{display:grid;gap:8px}dialog h2{margin-bottom:8px}.dialo
  .bubble .message-tools :is(.quick-reactions,.more-reactions,[aria-label="Reply to message"]){display:none}
  .bubble .message-tools .message-menu-toggle{border:0!important;background:transparent;border-radius:8px;color:var(--muted);min-width:44px;min-height:44px}
 }
+#typing{font-size:13px;font-weight:550;color:#275baf;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#typing:not(:empty)::before{content:"";display:inline-block;vertical-align:middle;width:5px;height:5px;margin:0 17px 2px 1px;border-radius:50%;background:currentColor;box-shadow:6px 0 currentColor,12px 0 currentColor}
+@media(prefers-reduced-motion:no-preference){#typing:not(:empty)::before{animation:typing-wave 1s ease-in-out infinite alternate}}
+@keyframes typing-wave{from{opacity:.45;transform:translateY(1px)}to{opacity:1;transform:translateY(-1px)}}

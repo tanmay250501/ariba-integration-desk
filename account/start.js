@@ -1,6 +1,6 @@
 import { recordReady } from './telemetry.js';
 import { trackPresence } from './presence.js';
-import { readCopy,applyCopy } from './copy.js';
+import { defaults,readCopy,applyCopy } from './copy.js';
 import { showRecovery } from './recovery.js';
 import { showAccountGate } from './sign-in.js';
 import { accountStorage,accountEvidence } from './storage.js';
@@ -62,7 +62,17 @@ async function start() {
     return;
   }
   const client=createClient(supabaseUrl,supabaseKey,{auth:{flowType:'pkce'}});
-  readCopy(client).then(copy=>{
+  async function publicCopy(){
+    try{
+      const response=await fetch('/api/site-copy',{credentials:'omit',signal:AbortSignal.timeout(1800)});
+      if(response.status===200){
+        const rows=await response.json();
+        return {...defaults,...Object.fromEntries(rows.map(row=>[row.key,row.value]))};
+      }
+    }catch{}
+    return readCopy(client);
+  }
+  publicCopy().then(copy=>{
     window.updateWorkspaceCopy=()=>applyCopy(copy);
     window.updateWorkspaceCopy();
   }).catch(()=>{});

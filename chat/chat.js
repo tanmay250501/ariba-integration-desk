@@ -68,7 +68,7 @@ function showView(shared) {
  q('#shared-view').setAttribute('aria-pressed',String(shared));
  setEmojiPicker(false);clearTimeout(sharedTimer);sharedRevision++;
  closeMentions();
- if(shared)void loadShared();
+ if(shared){stopTyping();void loadShared();}
 }
 q('#chat-view').onclick=()=>showView(false);
 q('#shared-view').onclick=()=>showView(true);
@@ -474,6 +474,7 @@ function clearAttachment() {
 function closeRoom() {
  closeMessagePopover();
  for(const dialog of [searchDialog,editDialog,q('#original-message')])if(dialog.open)dialog.close();
+ stopTyping();clearSignals();
  openRevision++;
  room=null;lastTyping=0;setReply(null);closeMentions();mentionDraft.clear();showView(false);sharedList.replaceChildren();
  q('#conversation').hidden=true;q('#no-room').hidden=false;q('#chat').classList.remove('open');
@@ -485,6 +486,7 @@ async function openRoom(group) {
  if(sending) return;
  closeMessagePopover();
  for(const dialog of [searchDialog,editDialog,q('#original-message')])if(dialog.open)dialog.close();
+ stopTyping();clearSignals();
  openRevision++;
  room=group;lastSeen=undefined;seenPending=undefined;setReply(null);closeMentions();mentionDraft.clear();
  showView(false);sharedList.replaceChildren();sharedSearch.value='';sharedKind='all';
@@ -567,9 +569,7 @@ async function refreshRoom(initial=false,before=null) {
  memberRows=data.members;
  const online=memberRows.filter(m=>m.online).length;
  q('#member-status').textContent=memberRows.length+' members · '+online+' online';
- const typing=memberRows.filter(m=>m.typing).map(m=>m.name);
- const copy=typing.length>2?typing.length+' people are typing…':typing.length===2?typing.join(' and ')+' are typing…':typing.length===1?typing[0]+' is typing…':'';
- if(q('#typing').textContent!==copy)q('#typing').textContent=copy;
+ displayTyping();
  if(q('#members-dialog').open) showMembers();
  for(const message of data.messages) {
   const existing=shown.get(message.id);
@@ -655,17 +655,56 @@ attachmentInput.onchange=()=>{
  fileDraft={file,type};sendDraft=null;
  q('#attachment').textContent=file.name;q('#clear-file').hidden=false;status.textContent='';
 };
+let typingTimer,typingQueue=Promise.resolve();
+const liveSignals=new Map();
+function displayTyping(){
+ const names=memberRows.filter(m=>!m.mine&&m.id!==userId&&(liveSignals.get(m.id)?.active??m.typing)).map(m=>m.name);
+ const label=names.length>2?names.length+' people are typing…':names.length===2?names.join(' and ')+' are typing…':names.length?names[0]+' is typing…':'';
+ if(q('#typing').textContent!==label)q('#typing').textContent=label;
+}
+function clearSignals(){
+ for(const item of liveSignals.values())clearTimeout(item.timer);
+ liveSignals.clear();
+}
+function signal({payload}){
+ if(!room||payload?.room!==room.id||payload.sender===userId||typeof payload.active!=='boolean')return;
+ const id=payload.sender;
+ clearTimeout(liveSignals.get(id)?.timer);
+ const timer=setTimeout(()=>{
+  liveSignals.delete(id);
+  const m=memberRows.find(m=>m.id===id);
+  if(m)m.typing=false;
+  displayTyping();
+ },payload.active?5100:3600);
+ liveSignals.set(id,{active:payload.active,timer});
+ displayTyping();
+}
+function stopTyping(){
+ clearTimeout(typingTimer);
+ if(!lastTyping||!room)return;
+ lastTyping=0;
+ const group_id=room.id;
+ typingQueue=typingQueue.then(()=>client.rpc('ariba_stop_typing',{group_id})).catch(()=>{});
+}
 composer.oninput=()=>{
  showMentions();
- if(!room||!composer.value.trim()||Date.now()-lastTyping<2500)return;
+ if(!room||!composer.value.trim())return stopTyping();
+ clearTimeout(typingTimer);
+ typingTimer=setTimeout(stopTyping,2200);
+ if(Date.now()-lastTyping<2400)return;
  lastTyping=Date.now();
- write('typing',{room:room.id}).catch(()=>{});
+ const id=room.id;
+ typingQueue=typingQueue.then(()=>write('typing',{room:id})).catch(()=>{});
 };
+composer.addEventListener('blur',stopTyping);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopTyping()});
+window.addEventListener('pagehide',stopTyping);
 q('#send').onsubmit=event=>{
  event.preventDefault();
  if(!room||sending)return;
  const currentRoom=room.id, body=composer.value.trim(), selected=fileDraft;
  if(!body&&!selected)return;
+ stopTyping();
  if(!sendDraft||sendDraft.body!==body||sendDraft.file!==selected) {
   sendDraft={id:crypto.randomUUID(),body,file:selected,path:sendDraft?.file===selected?sendDraft.path:undefined};
  }
@@ -724,11 +763,13 @@ async function start() {
   }
  }
  const stopPresence=trackPresence(client);
+ const live=client.channel('desk-typing:'+userId,{config:{private:true}})
+  .on('broadcast',{event:'typing'},signal).subscribe();
  const timer=setInterval(()=>void pulse(),3000);
  document.addEventListener('visibilitychange',pulse);
  client.auth.onAuthStateChange((event,session)=>{
   if(event==='SIGNED_OUT'||(session?.user.id&&session.user.id!==data.user.id)){
-   clearInterval(timer);stopPresence();location.reload();
+   clearInterval(timer);clearSignals();void client.removeChannel(live);stopPresence();location.reload();
   }
  });
 }

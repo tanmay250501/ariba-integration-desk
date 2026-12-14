@@ -1,0 +1,30 @@
+name: Desk checks
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '15 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check browser JavaScript and pinned Supabase client
+        run: |
+          for file in *.js account/*.js admin/*.js chat/*.js community/*.js; do
+            node --input-type=module --check < "$file"
+          done
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const version=fs.readFileSync('account/start.js','utf8').match(/supabase-js@(\d+\.\d+\.\d+)\//)[1]
+          const response=await fetch('https://api.osv.dev/v1/query',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({package:{ecosystem:'npm',name:'@supabase/supabase-js'},version})})
+          if(!response.ok)throw Error('Advisory check failed')
+          const {vulns=[]}=await response.json()
+          if(vulns.length)throw Error('Review advisories '+vulns.map(v=>v.id).join(', '))
+          JS

@@ -96,6 +96,7 @@ async function showFeed(append=false) {
   posts.replaceChildren();
   feedOffset=0;
  }
+ window.relatedDeskPosts=data.posts;
  posts.append(...data.posts.map(card));
  if(!append&&!data.posts.length) posts.append(node('p','No conversations match these filters.','panel'));
  feedOffset+=data.posts.length;
@@ -159,6 +160,7 @@ function replyCard(post,reply) {
  const header=meta(reply);
  header.append(tag(reply.kind==='answer'?'Answer':'Comment'));
  if(reply.pinned) header.append(tag('Accepted answer','badge'));
+ if(reply.accepted_count>0)header.append(tag(reply.accepted_count+' accepted fixes','badge'));
  if(reply.accepted_count>0) header.append(tag('First Accepted Fix','badge'));
  if(reply.cig_count>=3) header.append(tag('CIG Troubleshooter','badge'));
  const actions=actionRow();
@@ -211,6 +213,9 @@ async function showThread(id) {
  header.append(tag(post.topic));
  if(post.accepted) header.append(tag('Answered','badge'));
  article.append(header,node('p',post.body,'body'));
+ for(const other of (window.relatedDeskPosts||[]).filter(p=>p.id!==post.id&&p.topic===post.topic).slice(0,3)){
+  article.append(link('Related · '+other.body.slice(0,65),postUrl(other.id)),node('br'));
+ }
  if(post.screenshot) {
   const image=node('img');
   image.src=post.screenshot;

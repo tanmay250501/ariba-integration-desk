@@ -28,7 +28,9 @@ async function exportProjectBackup() {
   attachments.push({kind,id,name:image.name,added:image.added,data:await fileData(image.file)});
  }
  const data={format:backupFormat,name:project.name,customViews:project.customViews??[],integrationTools:getProjectTools(project),items,transports,attachments};
- const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+ const encrypted=document.querySelector('#lock-copy')?.checked;
+ const output=encrypted?await secureCopy(JSON.stringify(data)):JSON.stringify(data);
+ const url=URL.createObjectURL(new Blob([output],{type:'application/json'}));
  const link=document.createElement('a');
  link.href=url;
  link.download=(project.name.replace(/[^a-zA-Z0-9_-]+/g,'-')||'ariba-project')+'.ariba.json';
@@ -85,7 +87,8 @@ function validateBackup(data) {
  }
 }
 async function importProjectBackup(file) {
- const data=JSON.parse(await file.text());
+ let data=JSON.parse(await file.text());
+ if(data?.format==='desk-secure-1')data=JSON.parse(await secureCopy(data,true));
  validateBackup(data);
  const name=data.name.trim().slice(0,80);
  const existing=projects.find(project=>project.name.trim().toLowerCase()===name.toLowerCase());
@@ -164,3 +167,24 @@ backupFile.addEventListener('change',()=>{
  backupFile.value='';
  if(file) runBackup(()=>importProjectBackup(file));
 });
+
+document.querySelector('#export-backup').insertAdjacentHTML('beforebegin','<label><input id="lock-copy" type="checkbox"> Encrypt backup</label>');
+async function secureCopy(input,open=false){
+ const pass=await new Promise(resolve=>{
+  const d=document.createElement('dialog');
+  d.innerHTML='<form method="dialog"><h3>Private backup</h3><p>Use at least 12 characters. Lost passphrases cannot be recovered.</p><input type="password" required minlength="12" autocomplete="off" aria-label="Passphrase">'+(open?'':'<input type="password" required placeholder="Repeat passphrase" autocomplete="off">')+'<button class="primary">Continue</button><button type="button">Cancel</button></form>';
+  const [first,second]=d.querySelectorAll('input');
+  d.querySelector('form').onsubmit=e=>{e.preventDefault();if(second&&second.value!==first.value){second.value='';second.placeholder='Mismatch. Repeat passphrase';return}d.close('ok')};
+  d.querySelector('[type=button]').onclick=()=>d.close();
+  d.onclose=()=>{resolve(d.returnValue==='ok'?first.value:'');d.remove()};
+  document.body.append(d);d.showModal();
+ });
+ if(!pass)throw Error('Backup cancelled.');
+ const enc=new TextEncoder(),decode=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+ const salt=open?decode(input.salt):crypto.getRandomValues(new Uint8Array(16)),iv=open?decode(input.iv):crypto.getRandomValues(new Uint8Array(12));
+ const base=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ if(open)return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,decode(input.body)));
+ const body=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(input));
+ return JSON.stringify({format:'desk-secure-1',salt:btoa(String.fromCharCode(...salt)),iv:btoa(String.fromCharCode(...iv)),body:(await fileData(new Blob([body]))).split(',')[1]});
+}

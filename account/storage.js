@@ -27,6 +27,18 @@ export async function accountStorage(client, userId) {
       return write(key, async previous => {
         const payload = JSON.parse(value);
         let result;
+        if(previous && /^ariba-desk-records-v2(?::[a-zA-Z0-9_-]+)?$/.test(key) && Array.isArray(payload) && payload.length===previous.payload.length){
+          const changes=[];
+          for(let i=0;i<payload.length;i++){
+            if(payload[i].id!==previous.payload[i].id){changes.push(null);break}
+            if(JSON.stringify(payload[i])!==JSON.stringify(previous.payload[i])) changes.push({index:i,item:payload[i]});
+          }
+          if(!changes.length)return;
+          if(!changes.includes(null)&&changes.length<payload.length/2){
+            const row=requireResult(await client.rpc('desk_work',{op:'patch',x:{project:key.split(':')[1]||'default',version:previous.revision,changes}}));
+            values.set(key,{...previous,payload,revision:row.revision});return;
+          }
+        }
         if (previous) {
           result = await table().update({payload,revision:previous.revision + 1})
             .eq('owner_id',userId).eq('storage_key',key).eq('revision',previous.revision)
@@ -78,6 +90,7 @@ export async function accountStorage(client, userId) {
         values.delete(key);
       });
     },
+    revision(key){return values.get(key)?.revision||0},
     isAccount: true
   };
 }

@@ -181,7 +181,11 @@ async function loadHealth() {
     if(revision!==healthRevision||!current) return;
     const duration=Math.round(performance.now()-started);
     q('#health-status').textContent='Database responded · '+duration+' ms round trip · Checked '+dayTime(health.checked_at);
+    const samples=health.samples||[],first=samples[0],last=samples.at(-1);
+    const forecast=k=>samples.length<2?'Collecting data':(Math.max(0,(last[k]-first[k])*30/((Date.parse(last.day)-Date.parse(first.day))/86400000))/1e6).toFixed(1)+' MB';
     q('#health-metrics').replaceChildren(...[
+      ['30-day database growth',forecast('db'),'Projected from owner checks'],
+      ['30-day file growth',forecast('files'),samples.length+' sampled days'],
       ['Database',(health.db_bytes/1e6).toFixed(1)+' MB','Total database size'],
       ['File storage',(health.file_bytes/1e6).toFixed(1)+' MB',health.file_count+' stored objects'],
       ['New threads',health.posts_24h,'Last 24 hours'],['Replies',health.replies_24h,'Last 24 hours'],

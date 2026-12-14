@@ -30,6 +30,7 @@ async function loadTracker(storage,evidence) {
   const sources=['data','projects','evidence','transports','project-tools','app','assistant','backup'];
   await Promise.all(sources.map(source=>loadScript(source+'.js')));
   ready=true;
+  loadScript('hub.js').catch(()=>console.warn('Project tools unavailable'));
   gateHost.hidden=true;
   shell.hidden=false;
   document.querySelector('#assistant-toggle').hidden=false;
@@ -85,10 +86,24 @@ async function start() {
     if (error||!data.user||data.user.id!==session.user.id) throw Error('Your session could not be verified. Please sign in again.');
     const user=data.user;
     if(access.error) throw access.error;
-    if(!access.data) throw Error('This account cannot access the workspace.');
+    if(!access.data){
+      const check=await client.rpc('desk_devices',{mode:'check'});
+      if(check.data!==true) throw Error('This account cannot access the workspace.');
+      const factors=await client.auth.mfa.listFactors();
+      const factor=factors.data?.totp[0];
+      if(!factor)throw Error('Verified authenticator unavailable. Contact the owner.');
+      gateHost.innerHTML='<form class="access-recovery"><h2>Verify sign-in</h2><label>Authenticator code<input name="code" inputmode="numeric" required pattern="[0-9]{6}" autocomplete="one-time-code"></label><button class="primary">Verify</button><button type="button">Sign out</button><p role="status"></p></form>';
+      gateHost.querySelector('button[type=button]').onclick=async()=>{await client.auth.signOut({scope:'local'});location.reload()};
+      gateHost.querySelector('form').onsubmit=async e=>{
+        e.preventDefault();
+        const {error}=await client.auth.mfa.challengeAndVerify({factorId:factor.id,code:e.target.elements.code.value});
+        if(error)gateHost.querySelector('p').textContent='Check your code and retry.';else location.reload();
+      };return;
+    }
     client.rpc('ariba_is_owner').then(({data})=>{
       document.querySelector('#owner-console-link').hidden=data!==true;
     }).catch(()=>{});
+    window.deskSession={client,id:user.id};
     const storage=await accountStorage(client,user.id);
     identity.textContent=user.email||'Signed in';
     exit.textContent='Sign out';

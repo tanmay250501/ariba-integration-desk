@@ -474,6 +474,7 @@ function clearAttachment() {
  q('#clear-file').hidden=true;
 }
 function closeRoom() {
+ q('#jump-latest')?.remove();
  closeMessagePopover();
  for(const dialog of [searchDialog,editDialog,q('#original-message')])if(dialog.open)dialog.close();
  stopTyping();clearSignals();
@@ -484,13 +485,19 @@ function closeRoom() {
  if(preview.open)preview.close();
  q('#room-list [aria-current=true]')?.setAttribute('aria-current','false');
 }
+const bell=document.createElement('button');
+bell.type='button';bell.title='In-app notification preference';
+const alertKey=()=> 'desk-chat-alert:'+userId+':'+room.id;
+function updateBell(){bell.textContent=localStorage.getItem(alertKey())||'All alerts'}
+bell.onclick=()=>{const choices=['All alerts','Mentions','Muted'];localStorage.setItem(alertKey(),choices[(choices.indexOf(bell.textContent)+1)%3]);updateBell()};
+q('#members-dialog').append(bell);
 async function openRoom(group) {
  if(sending) return;
  closeMessagePopover();
  for(const dialog of [searchDialog,editDialog,q('#original-message')])if(dialog.open)dialog.close();
  stopTyping();clearSignals();
  openRevision++;
- room=group;lastSeen=undefined;seenPending=undefined;setReply(null);closeMentions();mentionDraft.clear();
+ room=group;q('#jump-latest')?.remove();updateBell();lastSeen=undefined;seenPending=undefined;setReply(null);closeMentions();mentionDraft.clear();
  showView(false);sharedList.replaceChildren();sharedSearch.value='';sharedKind='all';
  for(const choice of sharedFilters)choice.setAttribute('aria-pressed',String(choice.dataset.kind==='all'));
  shown=new Map();memberSignature=undefined;memberRows=[];lastTyping=0;sendDraft=null;
@@ -509,6 +516,10 @@ function messageNode(message) {
  const header=el('header');
  const date=el('time',time.format(new Date(message.created_at)));date.dateTime=message.created_at;
  header.append(el('strong',message.mine?'You':message.name),date);
+ if(message.mine)header.append(btn('Seen by…',async e=>{
+  const {data,error}=await client.rpc('desk_work',{op:'receipts',x:{id:message.id}});
+  header.lastElementChild.textContent=error?'Retry':'Read by '+data;
+ }));
  wrapper.append(header);
  if(message.reply){const quote=btn('↪ '+message.reply.name+' · '+message.reply.excerpt,()=>openOriginal(message.reply.id));quote.className='quoted-message';wrapper.append(quote);}
  wrapper.append(el('p',undefined,'message-body'));
@@ -588,6 +599,10 @@ async function refreshRoom(initial=false,before=null) {
  const unseen=data.messages.filter(message=>!shown.has(message.id));
  const bottom=messages.scrollHeight-messages.scrollTop-messages.clientHeight<70;
  if(unseen.length) {
+  if(!before&&!initial&&!bottom&&bell.textContent!=='Muted'&&unseen.some(m=>!m.mine&&(bell.textContent==='All alerts'||m.mentions?.some(tag=>tag.id===userId||tag.user_id===userId)))){
+   const jump=btn('New messages ↓',()=>{messages.scrollTop=messages.scrollHeight;jump.remove()});
+   q('#jump-latest')?.remove();jump.id='jump-latest';q('#typing').after(jump);
+  }
   const oldHeight=messages.scrollHeight;
   const nodes=unseen.map(messageNode);
   if(before) messages.prepend(...nodes);

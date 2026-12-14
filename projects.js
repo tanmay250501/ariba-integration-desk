@@ -76,6 +76,7 @@ function initProjectDeletion() {
   try {
    await withButtonWait(submit,async()=>{
     projects=await deleteSelectedProject(target);
+    await window.purgeLocalEdits?.(target.id).catch(()=>{});
     await switchProject(projects[0]);
     let clean=true;
     if(window.cloudEvidence) {

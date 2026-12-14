@@ -64,9 +64,22 @@ async function renderEvidence(scope) {
   const url=URL.createObjectURL(image.file);
   galleryUrls.push(url);
   const card=document.createElement('figure');
-  card.innerHTML='<a href="'+url+'" target="_blank" rel="noopener noreferrer"><img src="'+url+'" alt="'+escape(image.name)+'"></a>'+
+  card.innerHTML='<a href="'+url+'" target="_blank" rel="noopener noreferrer"><img loading="lazy" decoding="async" src="'+url+'" alt="'+escape(image.name)+'"></a>'+
    '<figcaption><span>'+escape(image.name)+'</span><button class="textbtn danger" type="button" data-remove-image="'+escape(image.id)+'" aria-label="Remove '+escape(image.name)+'">Remove</button></figcaption>';
   gallery.append(card);
+  const img=card.querySelector('img');
+  if(image.file.size>150000&&window.createImageBitmap){
+   const listener=new IntersectionObserver(entries=>{
+    if(!entries[0].isIntersecting)return;
+    listener.disconnect();
+    createImageBitmap(image.file,{resizeWidth:420,resizeQuality:'high'}).then(bitmap=>{
+     if(!card.isConnected){bitmap.close();return}
+     const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+     c.getContext('2d').drawImage(bitmap,0,0);bitmap.close();
+     c.toBlob(blob=>{if(blob&&card.isConnected){const thumb=URL.createObjectURL(blob);galleryUrls.push(thumb);img.src=thumb}},'image/webp',0.84)
+    }).catch(()=>{});
+   });listener.observe(card);
+  }
  });
 }
 async function addEvidence(files) {

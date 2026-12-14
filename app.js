@@ -69,6 +69,7 @@ function notify(message) {
  toastTimer = setTimeout(()=>toast.textContent='',4200);
 }
 async function saveRecords(updated) {
+ if(updated.some(r=>r.requires&&done(r)&&!updated.some(d=>d.id===r.requires&&done(d))&&!records.some(d=>d.id===r.id&&done(d)&&d.requires===r.requires))){notify('Complete dependencies first.');return false;}
  if (readFailed) { notify('Saved records could not be loaded. Changes were not written.'); return false; }
  try {
   await workspaceStorage.setItem(projectStorageKey(storageKey), JSON.stringify(updated));
@@ -357,6 +358,11 @@ function recordTable(view) {
  const collapsed=projectBranches();
  const visible=treeMode?visibleTreeRows(matching,collapsed):matching;
  if(view==='My Work') visible.sort((a,b)=>(a.record.due||'9999').localeCompare(b.record.due||'9999'));
+ const progress=new Map();
+ for(const {record:r} of rows.slice().reverse()){
+  const entry=progress.get(r.id)||[0,0];
+  if(r.parentId){const parent=progress.get(r.parentId)||[0,0];parent[0]+=entry[0]+Number(done(r));parent[1]+=entry[1]+1;progress.set(r.parentId,parent)}
+ }
  const childCount=new Map();
  for(const {record} of rows) if(record.parentId) childCount.set(record.parentId,(childCount.get(record.parentId)||0)+1);
  const hidden=matching.length-visible.length;
@@ -369,7 +375,7 @@ function recordTable(view) {
   const children=childCount.get(r.id);
   const toggle=treeMode&&children?'<button type="button" class="iconbtn branch-toggle" data-branch="'+escape(r.id)+'" aria-expanded="'+String(!collapsed.has(r.id))+'" aria-label="'+escape((collapsed.has(r.id)?'Expand ':'Collapse ')+r.title)+'"><span aria-hidden="true">'+(collapsed.has(r.id)?'▸':'▾')+'</span></button>':'';
   const due=r.due?'<small class="item-due'+(!done(r)&&r.due<range.today?' overdue':'')+'">Due '+escape(r.due)+'</small>':'';
-  return '<tr><td class="card-title">'+pick(r)+'<div class="tree-item '+(depth?'nested':'root-item')+(digits.get(depth)>7?' long-path':'')+'" style="--level:'+Math.min(depth,3)+';--digits:'+Math.min(digits.get(depth),7)+'">'+toggle+'<span class="tree-number" title="Item '+number+'">'+number+'</span><div><button class="textbtn" data-edit="'+escape(r.id)+'">'+escape(r.title)+'</button><br><span class="muted">'+escape(r.id)+' · '+escape(r.scenario)+'</span></div></div></td>'+
+  return '<tr class="work-row"><td class="card-title">'+pick(r)+'<div class="tree-item '+(depth?'nested':'root-item')+(digits.get(depth)>7?' long-path':'')+'" style="--level:'+Math.min(depth,3)+';--digits:'+Math.min(digits.get(depth),7)+'">'+toggle+'<span draggable="true" class="tree-number" title="Item '+number+'">'+number+'</span><div><button class="textbtn" data-edit="'+escape(r.id)+'">'+escape(r.title)+'</button><br><span class="muted">'+escape(r.id)+' · '+escape(r.scenario)+(progress.has(r.id)?' · '+progress.get(r.id).join('/')+' complete':'')+'</span></div></div></td>'+
    '<td data-label="Environment">'+escape(r.environment)+'</td><td data-label="Status">'+quickCell(r,'status')+'</td><td data-label="Priority">'+quickCell(r,'priority')+'</td><td data-label="Owner">'+escape(r.owner||'Unassigned')+due+'</td><td data-label="Next action" class="card-wide">'+escape(r.next||'—')+'</td><td class="card-actions"><div class="desk-action-row"><button class="desk-action" title="Add sub-item" data-child="'+escape(r.id)+'" aria-label="Add sub-item under '+escape(r.title)+'"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3v10a4 4 0 0 0 4 4h3 M17 12v10 M12 17h10 M3 3h4"/></svg></button> '+evidenceButton('item',r.id,r.title)+'</div></td></tr>';
  }).join('')||'<tr><td class="empty card-wide" colspan="7">'+(records.length?'No items match this view.':'No items yet. Add an item to start your tree.')+'</td></tr>';
 }
@@ -422,6 +428,7 @@ function render() {
   main.innerHTML=overview();
   window.updateWorkspaceCopy?.();
   const areas=[main.querySelector('.metrics'),main.querySelector('.points-total').closest('section'),main.querySelector('.overview-grid')];
+  queueMicrotask(()=>window.arrangeDesk?.(areas));
   const prefs=document.createElement('details');prefs.className='layout-prefs';prefs.innerHTML='<summary>Customize</summary>';
   main.querySelector('.hero-actions').append(prefs);
   areas.forEach((area,i)=>{
@@ -500,7 +507,7 @@ function editRecord(record) {
  '</div><div class="formbottom">'+(record.id?'<button type="button" class="secondary danger" id="delete">Delete item</button>':'')+'<div class="actions"><button type="button" class="secondary" data-close>Cancel</button><button class="primary" type="submit">Save item</button></div></div>';
  form.querySelector('[name=kind]').addEventListener('change',()=>toggleSignoff());
  toggleSignoff();
- initialItemForm=itemFormSnapshot();
+ window.enrichRecord?.(record);initialItemForm=itemFormSnapshot();
  const wasOpen=dialog.open;
  if(!wasOpen) dialog.showModal();
  dialog.scrollTop=0;
@@ -536,11 +543,21 @@ form.addEventListener('submit',async event=>{
   notify('Choose a valid parent item.');
   return;
  }
+ if(!draft.id&&records.some(r=>r.title.trim().toLowerCase()===saved.title.trim().toLowerCase()&&r.environment===saved.environment)&&!confirm('An item with this title already exists in this environment. Add another?'))return;
+ if(saved.requires&&done(saved)&&!records.some(r=>r.id===saved.requires&&done(r)))return notify('Complete the dependency first.');
  saved.id ||= 'AR-'+crypto.randomUUID().slice(0,8).toUpperCase();
  saved.updatedAt=new Date().toISOString();
+ let dep=saved.requires;const chain=new Set([saved.id]);while(dep){if(chain.has(dep))return notify('Circular item dependency.');chain.add(dep);dep=records.find(x=>x.id===dep)?.requires}
  const updated=draft.id?records.map(record=>record.id===saved.id?saved:record):[...records,saved];
+ if(done(saved)&&!done(draft)&&Number(saved.repeatDays)>0&&Number(saved.repeatDays)<=3650){
+  const date=new Date((saved.due||currentDateRange().today)+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+Number(saved.repeatDays));
+  updated.push({...saved,id:'AR-'+crypto.randomUUID().slice(0,8).toUpperCase(),due:date.toISOString().slice(0,10),status:'Open',checked:[],decision:'Undecided',approver:'',date:'',resolution:'',confirmed:'',evidence:'',finding:'Pending Investigation'});
+ }
+ if(!navigator.onLine&&window.queueOffline&&await window.queueOffline(updated,saved)){
+  dialog.close();notify('Queued on this device. Keep the workspace open to sync when online.');return;
+ }
  if(await withButtonWait(event.submitter,()=>saveRecords(updated))) {
-  dialog.close();
+  window.clearSavedDraft?.();dialog.close();
   if(currentView()==='Overview'||(currentView()!=='My Work'&&!matchView(saved,currentView()))) go('All Items');
   else render();
   notify('Item saved');

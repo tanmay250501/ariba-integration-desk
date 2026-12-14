@@ -80,3 +80,40 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-w
 .night .shell :is(.points-track,.track){background:#324055}
 .night .shell .hero :focus-visible{outline-color:#73aaff}
 @media(max-width:760px){.quick-cell{min-height:40px}}
+
+/* Keep a consistent outline gutter for siblings, including rows without a toggle. */
+#tablebody .card-title{width:32%;min-width:280px}
+#tablebody .tree-item{
+ --step:14px;--toggle:0px;
+ display:grid;position:relative;align-items:start;min-width:0;
+ padding-inline-start:calc(var(--level)*var(--step) + var(--toggle));
+ grid-template-columns:max-content minmax(0,1fr);gap:0 10px
+}
+#tablebody:has(.branch-toggle) .tree-item{--toggle:26px}
+#tablebody .tree-number{
+ display:inline-grid;place-items:center;box-sizing:border-box;white-space:nowrap;
+ word-break:normal;overflow-wrap:normal;line-height:22px;min-height:24px;
+ width:max(29px,calc(var(--digits)*1ch + 14px));font-variant-numeric:tabular-nums;
+ border:1px solid color-mix(in srgb,var(--violet) 18%,transparent);border-radius:7px;
+ background:var(--lavender);color:var(--violet);letter-spacing:0
+}
+#tablebody .nested .tree-number{background:var(--canvas);color:var(--muted);border-color:var(--border)}
+#tablebody .nested:before{
+ content:"";position:absolute;top:-11px;left:calc((var(--level) - 1)*var(--step) + 2px);
+ width:9px;height:23px;border:solid color-mix(in srgb,var(--muted) 40%,transparent);
+ border-width:0 0 1.5px 1.5px;border-bottom-left-radius:6px;pointer-events:none
+}
+#tablebody .branch-toggle{position:absolute;inset-inline-start:calc(var(--level)*var(--step) - 3px);top:-2px;width:27px;height:28px;border:0;background:transparent;color:var(--muted)}
+#tablebody .branch-toggle:hover{background:var(--lavender);color:var(--violet)}
+#tablebody .tree-item [data-edit]{display:block;line-height:20px;padding:2px 0;border:0;color:var(--ink);font-weight:650}
+#tablebody .tree-item [data-edit]:hover{color:var(--violet);text-decoration:underline;text-underline-offset:3px}
+#tablebody .tree-item br{display:none}
+#tablebody .tree-item .muted{display:block;font-size:12px;margin-top:4px;line-height:1.5;overflow-wrap:anywhere}
+#tablebody .long-path{grid-template-columns:minmax(0,1fr);row-gap:5px}
+#tablebody .long-path .tree-number{width:fit-content;padding-inline:6px;max-width:100%;overflow:auto;display:block}
+@media(max-width:760px){
+ #tablebody .card-title{width:auto;min-width:0}
+ #tablebody .tree-item{--step:11px;column-gap:8px}
+ #tablebody:has(.branch-toggle) .tree-item{--toggle:32px}
+ #tablebody .branch-toggle{width:34px;height:38px;top:-7px}
+}

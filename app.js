@@ -363,11 +363,13 @@ function recordTable(view) {
  document.querySelector('#record-count').textContent=matching.length+' '+(matching.length===1?'item':'items')+(hidden?' · '+hidden+' collapsed':'');
  const {batch,cards,pick}=mountResults(view,visible);
  if(cards)return;
+ const digits=new Map();
+ for(const {depth,number} of rows)digits.set(depth,Math.max(digits.get(depth)||0,number.length));
  document.querySelector('#tablebody').innerHTML=batch.map(({record:r,number,depth})=>{
   const children=childCount.get(r.id);
   const toggle=treeMode&&children?'<button type="button" class="iconbtn branch-toggle" data-branch="'+escape(r.id)+'" aria-expanded="'+String(!collapsed.has(r.id))+'" aria-label="'+escape((collapsed.has(r.id)?'Expand ':'Collapse ')+r.title)+'"><span aria-hidden="true">'+(collapsed.has(r.id)?'▸':'▾')+'</span></button>':'';
   const due=r.due?'<small class="item-due'+(!done(r)&&r.due<range.today?' overdue':'')+'">Due '+escape(r.due)+'</small>':'';
-  return '<tr><td class="card-title">'+pick(r)+'<div class="tree-item" style="--depth:'+Math.min(depth,7)+'">'+toggle+'<span class="tree-number">'+number+'</span><div><button class="textbtn" data-edit="'+escape(r.id)+'">'+escape(r.title)+'</button><br><span class="muted">'+escape(r.id)+' · '+escape(r.scenario)+'</span></div></div></td>'+
+  return '<tr><td class="card-title">'+pick(r)+'<div class="tree-item '+(depth?'nested':'root-item')+(digits.get(depth)>7?' long-path':'')+'" style="--level:'+Math.min(depth,3)+';--digits:'+Math.min(digits.get(depth),7)+'">'+toggle+'<span class="tree-number" title="Item '+number+'">'+number+'</span><div><button class="textbtn" data-edit="'+escape(r.id)+'">'+escape(r.title)+'</button><br><span class="muted">'+escape(r.id)+' · '+escape(r.scenario)+'</span></div></div></td>'+
    '<td data-label="Environment">'+escape(r.environment)+'</td><td data-label="Status">'+quickCell(r,'status')+'</td><td data-label="Priority">'+quickCell(r,'priority')+'</td><td data-label="Owner">'+escape(r.owner||'Unassigned')+due+'</td><td data-label="Next action" class="card-wide">'+escape(r.next||'—')+'</td><td class="card-actions"><button class="secondary child-button" data-child="'+escape(r.id)+'" aria-label="Add sub-item under '+escape(r.title)+'">'+icon('plus')+' Sub-item</button> '+evidenceButton('item',r.id,r.title)+'</td></tr>';
  }).join('')||'<tr><td class="empty card-wide" colspan="7">'+(records.length?'No items match this view.':'No items yet. Add an item to start your tree.')+'</td></tr>';
 }

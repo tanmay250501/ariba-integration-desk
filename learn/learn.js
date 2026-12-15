@@ -89,14 +89,25 @@ async function journey(c){
  else button('Start lesson '+(c.passed+1),()=>lesson(c,lessons,c.passed),intro,true);
  const list=put('<div class="box"><h3>Course outline</h3></div>');
  lessons.forEach((l,i)=>{
+  const group=l.title.split(' · ')[0];if(l.title.includes(' · ')&&(!i||lessons[i-1].title.split(' · ')[0]!==group))put('<div class="outlineGroup">'+esc(group)+'</div>',list);
   const row=put('<div class="row lesson"><b>'+String(i+1).padStart(2,'0')+'</b><span>'+esc(l.title)+'</span><div class="meta">'+esc(l.minutes)+' min</div></div>',list);
   if(enrolled(c)&&i<=c.passed)button(i<c.passed?'✓ Review':'Start',()=>lesson(c,lessons,i),row);
   else if(enrolled(c))put('<small>Locked</small>',row)
  })
 }
+function study(l,i,total){
+const [module,...rest]=l.title.split(' · '),title=rest.join(' · ')||module;
+const chunks=l.body.split(/\n\n(?=Process map\n|Step [12]\n|Worked example\n|Guided exercise\n|Success criteria\n)/);
+const top='<div class="studyHero"><small>'+esc(rest.length?module:'Lesson')+'　 /　'+String(i+1).padStart(2,'0')+' of '+total+'　 ·　'+esc(l.minutes)+' min</small><h2>'+esc(title)+'</h2><progress aria-label="Position in course" value="'+(i+1)+'" max="'+total+'"></progress></div>';
+return top+'<div class="study">'+chunks.map((v,j)=>{
+if(!j)return '<div class="context">'+esc(v).replace(/^(Source screens [\d–]+|Additional practice · Fictional case)\n\n/,'<div class="source">$1</div>')+'</div>';
+const [label,...lines]=v.split('\n'),s=lines.join('\n');
+if(label==='Process map')return '<div class="route">'+s.split(' > ').map(x=>'<span>'+esc(x)+'</span>').join('<b aria-hidden="true">→</b>')+'</div>';
+return '<section class="unit u'+j+'"><h3>'+esc(label)+'</h3>'+esc(s)+'</section>'
+}).join('')+'</div>'}
 function lesson(c,lessons,index){
  const l=lessons[index];clear();button('← Course outline',()=>journey(c));
- const box=put('<article class="box read"><small>LESSON '+(index+1)+' OF '+c.count+' · '+esc(l.minutes)+' MIN</small><h2>'+esc(l.title)+'</h2><p class="copy">'+esc(l.body)+'</p></article>');
+ const box=put('<article class="box read">'+study(l,index,c.count)+'</article>');if(index>0)button('← Previous lesson',()=>lesson(c,lessons,index-1),box);
  if(/^https:\/\//i.test(l.link||''))put('<a href="'+esc(l.link)+'" target="_blank" rel="noopener noreferrer">Open lesson resource ↗</a>',box);
  if(index<c.passed){put('<p>✓ Knowledge check passed</p>',box);if(index+1<c.count)button('Next lesson →',()=>lesson(c,lessons,index+1),box,true);else button('See award',()=>certificate(c),box,true);return}
  const quiz=put('<fieldset><legend>Knowledge check</legend><strong>'+esc(l.question)+'</strong>'+l.choices.map((v,i)=>'<label class="choice"><input type="radio" name="answer" value="'+i+'"> '+esc(v)+'</label>').join('')+'<p role="status"></p></fieldset>',box);

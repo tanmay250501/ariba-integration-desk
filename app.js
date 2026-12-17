@@ -121,7 +121,7 @@ function renderNav(view) {
   const canAdd=group==='Workspace'||group==='Saved views';
   const added=customViews().filter(entry=>entry.group===group).map(entry=>[entry.name,viewIcon(entry.name)]);
   const add=canAdd?'<button type="button" class="add-nav-view" data-add-view="'+group+'" aria-label="Add to '+group+'" title="Add to '+group+'">'+icon('plus')+'</button>':'';
-  return '<div class="navgroup"><div class="navgroup-title"><span class="navlabel">'+group+'</span>'+add+'</div>'+[...links,...added].map(([label,symbol])=>'<button data-view="'+escape(label)+'"'+(view===label?' class="active" aria-current="page"':'')+'>'+icon(symbol)+escape(label)+'</button>').join('')+'</div>';
+  return '<div class="navgroup"><div class="navgroup-title"><span class="navlabel">'+group+'</span>'+add+'</div>'+[...links,...added].map(([label,symbol])=>'<button aria-label="'+escape(label)+'" title="'+escape(label)+'" data-view="'+escape(label)+'"'+(view===label?' class="active" aria-current="page"':'')+'>'+icon(symbol)+escape(label)+'</button>').join('')+'</div>';
  }).join('');
  document.querySelector('#crumb').textContent=view;
  document.querySelector('#workspace-back').hidden=view==='Overview'&&!(history.state?.deskDepth>0);
@@ -155,9 +155,6 @@ function descendants(id) {
  }
  return blocked;
 }
-function queueRow(record) {
- return '<button class="queue-row" data-edit="'+escape(record.id)+'"><span><strong>'+escape(record.title)+'</strong><small>'+escape(record.id)+' · '+escape(record.scenario)+' · '+escape(record.environment)+'</small></span>'+pill(record.priority)+'</button>';
-}
 function pointEnvironment(record) {
  return environments.includes(record.environment)?record.environment:'Unassigned';
 }
@@ -184,21 +181,93 @@ function pointChartContent() {
  const legend=activeKinds.map(point=>'<span><i class="points-'+point.color+'" aria-hidden="true"></i>'+point.label+'</span>').join('');
  return '<div class="points-layout"><div class="points-total"><strong>'+selected.length+'</strong><span>'+escape(pointFilter)+'</span></div><div class="points-breakdown">'+bars+'<div class="points-legend">'+legend+'</div></div></div>';
 }
-function overview() {
- const metrics = [['Open issues','Open Issues',records.filter(openIssues).length,'list'],['Pending checks','Pending Checks',records.filter(pendingChecks).length,'clock'],['Confirmed findings','Confirmed Findings',records.filter(r=>matchView(r,findings[1])).length,'check'],['Sign-off pending','Go-Live Sign-off',records.filter(r=>r.kind==='Sign-off'&&!done(r)).length,'flag']];
- const comparison = environments.map(env=>{
-  const group=records.filter(r=>r.environment===env);
-  const completed=group.filter(done).length;
-  const issues=group.filter(openIssues).length;
-  return '<div class="env"><div class="envlabel"><strong>'+env+'</strong><span>'+issues+' open '+(issues===1?'issue':'issues')+' · '+completed+'/'+group.length+' complete</span></div><div class="track"><i style="width:'+(group.length ? 100*completed/group.length : 0)+'%"></i></div></div>';
- }).join('');
- const queue = records.filter(openIssues).slice().sort((a,b)=>priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
- return '<section class="hero"><div class="hero-instrument" aria-hidden="true"><span class="hero-signal"></span><span class="hero-marker"></span><span class="hero-marker"></span><span class="hero-marker"></span></div><div class="hero-content"><p class="eyebrow">SAP Ariba Operations</p><h1 id="overview-title">Integration workspace<span class="hero-period">.</span></h1><p id="overview-description" data-project="'+escape(activeProject.name)+'">Manage integration issues, transport requests, and go-live readiness for '+escape(activeProject.name)+'.</p><div class="hero-actions"><button class="secondary" data-view="Production Readiness">'+icon('check')+' Review readiness</button><button class="secondary hero-quiet" data-view="Transport Requests">'+icon('box')+' View transports</button><button class="secondary hero-quiet" data-view="My Work">'+icon('clock')+' My Work</button></div></div></section>'+
- '<div class="dashboard-heading"><h2>Workspace activity</h2></div><section class="metrics" aria-label="Workspace metrics">'+metrics.map(([label,view,count,symbol])=>'<button class="metric" data-view="'+view+'"><span>'+icon(symbol)+'</span><strong>'+count+'</strong><small>'+label+'</small></button>').join('')+'</section>'+
- openPointsChart()+
- '<div class="grid overview-grid"><section class="panel"><div class="panelhead"><h2>Open issue queue</h2><button class="textbtn" data-view="Issue Tracker">View tracker</button></div>'+(queue.slice(0,5).map(queueRow).join('')||'<div class="queue-empty"><span>'+icon('check')+'</span><strong>No open issues</strong><button class="textbtn" data-new="Issue">Add an issue</button></div>')+'</section>'+
- '<div class="stack"><section class="panel"><div class="panelhead"><h2>Environment comparison</h2></div>'+comparison+'</section><section class="panel"><div class="panelhead"><h2>Resolution summary</h2></div><p>Prepare a handover with confirmed findings, fixes, evidence, and next actions.</p><button class="textbtn" data-view="Resolution Summary">Open summary</button></section></div></div>'+
- '<p class="footnote">'+(workspaceStorage.isAccount?'Changes are saved to your account.':'Changes are saved in this browser.')+'</p>';
+function overview(){
+ const buckets=scenarios.map(s=>records.filter(r=>r.scenario===s));
+ const other=records.filter(r=>!scenarios.includes(r.scenario));
+ const names=['Sourcing','SLP','Contracts','Procurement','Commerce','Readiness','Sign-off'];
+ if(other.length){names.push('Other');buckets.push(other)}
+ const series=[
+  ['Open issues','Open Issues',openIssues,'#9875ff','list'],
+  ['Pending checks','Pending Checks',pendingChecks,'#32d4b1','clock'],
+  ['Confirmed findings','Confirmed Findings',r=>matchView(r,'Confirmed Findings'),'#efbb47','check'],
+  ['Pending sign-offs','Go-Live Sign-off',r=>r.kind==='Sign-off'&&!done(r),'#42b7ff','flag']
+ ].map(([label,view,test,color,symbol])=>{
+  const values=buckets.map(group=>group.filter(test).length);
+  return {label,view,color,symbol,values,total:values.reduce((a,b)=>a+b,0)};
+ });
+ const lines=[series[0],series[1],series[3]];
+ const peak=Math.max(4,4*Math.ceil(Math.max(...lines.flatMap(s=>s.values))/4));
+ function area(s,mini=false){
+  const max=mini?Math.max(1,...s.values):peak;
+  const id='fill-'+s.symbol+(mini?'-small':'');
+  const points=s.values.map((v,i)=>[600*i/(names.length-1),150-144*v/max]);
+  let d='M'+points[0];
+  for(let i=1;i<points.length;i++){
+   const [x,y]=points[i], [px,py]=points[i-1], mid=(x+px)/2;
+   d+=mini?' L'+x+','+y:' C'+mid+','+py+' '+mid+','+y+' '+x+','+y;
+  }
+  return `<defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${s.color}" stop-opacity=".5"/><stop offset="1" stop-color="${s.color}" stop-opacity=".07"/></linearGradient></defs>
+   <path d="${d} V153 H0 Z" fill="url(#${id})"/><path d="${d}" vector-effect="non-scaling-stroke" fill="none" stroke="${s.color}" stroke-width="1.7"/>`;
+ }
+ const stats=series.map(s=>`<button class="dash-stat" data-view="${s.view}" style="--tone:${s.color}" title="${escape(names.map((n,i)=>n+': '+s.values[i]).join(' · '))}">
+  <span>${s.label}</span>${icon(s.symbol)}<b>${s.total}</b><svg class="spark" aria-hidden="true" viewBox="0 0 600 154" preserveAspectRatio="none">${area(s,true)}</svg></button>`).join('');
+ 
+ const release=readiness();
+ const ring=(score,color)=>`<span class="dash-ring" style="--angle:${score||0}%;--tone:${color}"><b>${score==null?'—':score+'%'}</b></span>`;
+ const identity=document.querySelector('#account-identity').textContent;
+ const first=identity.includes('@')?identity.split(/[.@_+\d-]/)[0]:'';
+ const who=first?first[0].toUpperCase()+first.slice(1):'';
+ return `<div class="dash-welcome">
+  <div class="dash-avatar">${escape(who[0]?.toUpperCase()||'ID')}</div>
+  <div><h1 id="overview-title">Welcome back${who?', '+escape(who):''}</h1><time>${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</time></div>
+  <div class="hero-actions"><button class="secondary" data-view="Transport Requests">${icon('box')} Transports</button><button class="primary" data-view="My Work">${icon('clock')} My Work</button></div>
+ </div>
+ <section class="metrics dash-stats" aria-label="Totals and distribution by scenario">${stats}</section>
+ <div class="dash-analysis">
+  <section class="dash-card breakdown">
+   <div class="dash-head"><h2>${escape(activeProject.name)}</h2><button class="textbtn" data-view="All Items">All items ↗</button></div>
+   <p>${records.length?'Open work by scenario':'Add an item to see open work by scenario.'}</p>
+   <div class="dash-legend">${lines.map(s=>`<span style="--tone:${s.color}">${s.label}</span>`).join('')}</div>
+   <div class="dash-plot">
+    ${[0,1,2,3,4].map(i=>`<span class="tick" style="top:${4+i*24}%"><span>${peak*(4-i)/4}</span></span>`).join('')}
+    <svg viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden="true">${lines.map(s=>area(s)).join('')}</svg>
+    ${names.map((n,i)=>`<div tabindex="0" class="dash-point" style="left:${100*i/(names.length-1)}%"><span>${n}</span><div><b>${n}</b>${lines.map(s=>'<br>'+s.label+' · '+s.values[i]).join('')}</div></div>`).join('')}
+   </div>
+  </section>
+  <div class="dash-side">
+   <section class="dash-card dash-ready"><div><h2>Go-live readiness</h2><p>${release.ready?'Ready for final review':release.blockers.length+' blocking items · '+release.pending.length+' pending TRs'}</p><button class="primary" data-view="Release review">Review release</button></div>${ring(release.score,'#9974ff')}</section>
+   <section class="dash-card"><div class="dash-head"><h2>Environment progress</h2><button class="textbtn" data-view="Production Readiness">Checks ↗</button></div>
+    <div class="dash-env">${environments.map((env,i)=>{
+     const group=records.filter(r=>r.environment===env),count=group.filter(done).length;
+     return `<button data-view="${env}">${ring(group.length?Math.round(count*100/group.length):null,['#9875ff','#32d4b1','#42b7ff'][i])}<strong>${env}</strong><small>${count}/${group.length} complete</small></button>`;
+    }).join('')}</div>
+   </section>
+  </div>
+  <details class="dash-details"><summary>Open points by environment</summary>${openPointsChart()}</details>
+ </div>
+ <section class="overview-grid dash-queue">
+  <div class="dash-head"><h2>Open issues (${series[0].total})</h2><input type="search" id="dash-filter" aria-label="Filter open issues" placeholder="Filter issues…"><button class="textbtn" data-view="Issue Tracker">View tracker ↗</button></div>
+  <div class="dash-row dash-label"><span>Issue</span><span>Environment</span><span>Priority</span><span>Status</span><span>Owner</span><span>Action</span></div>
+  <div id="dash-results"></div>
+ </section>
+ <div class="dash-foot"><button class="textbtn" data-view="Resolution Summary">Resolution summary ↗</button><small>${workspaceStorage.isAccount?'Saved to your account':'Saved in this browser'}</small></div>
+ <p id="overview-description" data-project="${escape(activeProject.name)}"></p>`;
+}
+
+function bindIssueQueue(){
+ const filter=main.querySelector('#dash-filter');
+ const items=records.filter(openIssues).sort((a,b)=>priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
+ function show(){
+  const q=filter.value.trim().toLowerCase();
+  const matches=items.filter(r=>[r.title,r.id,r.scenario,r.environment,r.priority,r.status,r.owner||'Unassigned'].join(' ').toLowerCase().includes(q));
+  main.querySelector('#dash-results').innerHTML=matches.slice(0,6).map(r=>`
+   <button class="dash-row" data-edit="${escape(r.id)}">
+    <span class="dash-title"><b>${escape((r.scenario||'IS').slice(0,2).toUpperCase())}</b><span><strong>${escape(r.title)}</strong><small>${escape(r.id)} · ${escape(r.scenario)}</small></span></span>
+    <span>${escape(r.environment)}</span><span class="dash-priority" data-level="${escape(r.priority)}">${escape(r.priority)}</span><span><em>${escape(r.status)}</em></span><span>${escape(r.owner||'Unassigned')}</span><span>View ↗</span>
+   </button>`).join('')|| (items.length?'<p>No matching issues</p>':'<p>No open issues · <button class="textbtn" data-new="Issue">Add an issue</button></p>');
+  if(matches.length>6)main.querySelector('#dash-results').insertAdjacentHTML('beforeend','<small>Showing 6 of '+matches.length+' matches</small>');
+ }
+ filter.oninput=show;show();
 }
 function matchView(record,view) {
  const custom=customView(view);
@@ -459,15 +528,16 @@ function render() {
  else if(transportView) renderTransports();
  else if(view==='Overview') {
   main.innerHTML=overview();
+  bindIssueQueue();
   window.updateWorkspaceCopy?.();
-  const areas=[main.querySelector('.metrics'),main.querySelector('.points-total').closest('section'),main.querySelector('.overview-grid')];
+  const areas=[main.querySelector('.metrics'),main.querySelector('.dash-analysis'),main.querySelector('.overview-grid')];
   queueMicrotask(()=>window.arrangeDesk?.(areas));
   const prefs=document.createElement('details');prefs.className='layout-prefs';prefs.innerHTML='<summary>Customize</summary>';
   main.querySelector('.hero-actions').append(prefs);
   areas.forEach((area,i)=>{
    if(!area)return;
    const key='overview-section-'+i;
-   const label=document.createElement('label');label.innerHTML='<input type="checkbox" checked>'+['Key metrics','Open points','Work queue and environments'][i];
+   const label=document.createElement('label');label.innerHTML='<input type="checkbox" checked>'+['Key metrics','Project analytics','Issue queue'][i];
    const check=label.firstChild;
    try{area.hidden=localStorage.getItem(key)==='off'}catch{}
    check.checked=!area.hidden;

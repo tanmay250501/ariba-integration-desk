@@ -301,14 +301,14 @@ window.arrangeDesk=areas=>{
  const container=valid[0].parentElement,anchor=document.createComment('widgets');container.insertBefore(anchor,valid.at(-1).nextSibling);
  let drag;
  const picker=main.querySelector('.layout-prefs');
- if(picker)for(const [i,label] of ['Metrics','Open points','Queue'].entries()){
+ if(picker)for(const [i,label] of ['Metrics','Analytics','Queue'].entries()){
   if(areas[i])action('Move '+label+' to top',()=>{container.insertBefore(areas[i],Array.from(container.children).find(n=>valid.includes(n)));save()},picker)
  }
  const save=()=>set('widgets',Array.from(container.children).filter(n=>valid.includes(n)).map(n=>areas.indexOf(n)).join(','));
  for(const i of (get('widgets')||'0,1,2').split(','))if(areas[i])container.insertBefore(areas[i],anchor);
  for(const a of valid){a.draggable=true;a.ondragstart=e=>{if(e.target===a)drag=a};a.ondragover=e=>{if(drag)e.preventDefault()};a.ondrop=e=>{if(!drag)return;e.preventDefault();container.insertBefore(drag,drag.compareDocumentPosition(a)&4?a.nextSibling:a);save();drag=null};a.ondragend=()=>drag=null}
 };
-if(currentView()==='Overview')window.arrangeDesk([main.querySelector('.metrics'),main.querySelector('.points-total')?.closest('section'),main.querySelector('.overview-grid')]);
+if(currentView()==='Overview')window.arrangeDesk([main.querySelector('.metrics'),main.querySelector('.dash-analysis'),main.querySelector('.overview-grid')]);
 let source;
 main.addEventListener('dragstart',e=>{source=e.target.closest('.tree-number')?.closest('tr')?.querySelector('[data-edit]')?.dataset.edit});
 main.addEventListener('dragend',()=>source=null);

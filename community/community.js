@@ -1,7 +1,7 @@
 import { reviewDraft } from '/guard.js';
 import { recordReady } from '/account/telemetry.js';
 import { trackPresence } from '/account/presence.js';
-import { createClient } from '/vendor/supabase-js@2.89.0.js';
+import { createClient } from '/vendor/supabase-js@2.89.0/client.js';
 import { supabaseUrl, supabaseKey } from '/account/config.js';
 
 const client=createClient(supabaseUrl,supabaseKey,{auth:{flowType:'pkce'}});

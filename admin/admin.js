@@ -1,3 +1,4 @@
+import {watchIdle} from '/account/idle.js';
 import { trackPresence } from '/account/presence.js';
 import { createClient } from '/vendor/supabase-js@2.89.0/client.js';
 import { supabaseUrl, supabaseKey } from '/account/config.js';
@@ -368,6 +369,7 @@ q('#mfa').onsubmit=event=>{
 async function start() {
   const {session}=unwrap(await client.auth.getSession());
   if(!session || !unwrap(await client.rpc('ariba_is_owner'))) throw Error('Sign in to the workspace with the owner account to open this console.');
+  watchIdle(client,session.user.id);
   const factors=unwrap(await client.auth.mfa.listFactors());
   factorId=factors.totp.find(factor=>factor.status==='verified')?.id;
   verify.hidden=false;

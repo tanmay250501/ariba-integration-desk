@@ -1,3 +1,4 @@
+import {watchIdle} from '/account/idle.js';
 import { reviewDraft } from '/guard.js';
 import { recordReady } from '/account/telemetry.js';
 import { trackPresence } from '/account/presence.js';
@@ -428,6 +429,7 @@ async function start() {
   q('#signed-out').hidden=false;
   return;
  }
+  watchIdle(client,data.user.id);
  activeUser=data.user.id;
  if(!await navigate()) return;
  q('#member').hidden=false;

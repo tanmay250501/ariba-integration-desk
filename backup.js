@@ -29,6 +29,7 @@ async function exportProjectBackup() {
  }
  const data={format:backupFormat,name:project.name,customViews:project.customViews??[],integrationTools:getProjectTools(project),items,transports,attachments};
  const encrypted=document.querySelector('#lock-copy')?.checked;
+ if(!encrypted&&!confirm('This backup will contain unencrypted project data and attachments. Export without encryption?'))return;
  const output=encrypted?await secureCopy(JSON.stringify(data)):JSON.stringify(data);
  const url=URL.createObjectURL(new Blob([output],{type:'application/json'}));
  const link=document.createElement('a');
@@ -105,6 +106,8 @@ async function importProjectBackup(file) {
   const match=typeof image?.data==='string'&&/^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(image.data);
   if(!ids?.has(image.id)||!match||!evidenceTypes.has(match[1])||match[2].length>20*1024*1024) throw Error('This backup contains an invalid image.');
   const bytes=Uint8Array.from(atob(match[2]),character=>character.charCodeAt(0));
+  const {checkHeader}=await import('/guard.js');
+  await checkHeader(new Blob([bytes],{type:match[1]}));
   images.push({id:crypto.randomUUID(),scope:JSON.stringify([project.id,image.kind,image.id]),name:String(image.name||'Screenshot'),added:Number(image.added)||Date.now(),file:new Blob([bytes],{type:match[1]})});
  }
  const itemsKey=projectStorageKey(storageKey,project);
@@ -168,7 +171,7 @@ backupFile.addEventListener('change',()=>{
  if(file) runBackup(()=>importProjectBackup(file));
 });
 
-document.querySelector('#export-backup').insertAdjacentHTML('beforebegin','<label><input id="lock-copy" type="checkbox"> Encrypt backup</label>');
+document.querySelector('#export-backup').insertAdjacentHTML('beforebegin','<label><input id="lock-copy" type="checkbox" checked> Encrypt backup</label>');
 async function secureCopy(input,open=false){
  const pass=await new Promise(resolve=>{
   const d=document.createElement('dialog');

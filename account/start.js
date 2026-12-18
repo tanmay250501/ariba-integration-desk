@@ -1,3 +1,4 @@
+import {watchIdle} from '/account/idle.js';
 import { recordReady } from './telemetry.js';
 import { trackPresence } from './presence.js';
 import { defaults,readCopy,applyCopy } from './copy.js';
@@ -103,6 +104,7 @@ async function start() {
     client.rpc('ariba_is_owner').then(({data})=>{
       document.querySelector('#owner-console-link').hidden=data!==true;
     }).catch(()=>{});
+  watchIdle(client,user.id);
     window.deskSession={client,id:user.id};
     const storage=await accountStorage(client,user.id);
     identity.textContent=user.email||'Signed in';
@@ -150,7 +152,10 @@ async function start() {
     return;
   }
   gateHost.replaceChildren(showAccountGate(client,{
-    onAuthenticated:openAccount,
+    onAuthenticated:session=>{
+      try{localStorage.setItem('desk:last-active:'+session.user.id,String(Date.now()))}catch{}
+      return openAccount(session);
+    },
     onLocalBackup:()=>{location.href='?workspace=browser';}
   }));
   window.updateWorkspaceCopy?.();

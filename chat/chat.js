@@ -1,3 +1,4 @@
+import {watchIdle} from '/account/idle.js';
 import { reviewDraft, checkHeader } from '/guard.js';
 import { createClient } from '/vendor/supabase-js@2.89.0/client.js';
 import { supabaseUrl, supabaseKey } from '/account/config.js';
@@ -776,6 +777,7 @@ syncChatViewport();
 async function start() {
  const {data,error}=await client.auth.getUser();
  if(error||!data.user) {status.textContent='';q('#signed-out').hidden=false;return;}
+  watchIdle(client,data.user.id);
  userId=data.user.id;
  await showGroups();q('#chat').hidden=false;status.textContent='';
  const target=new URLSearchParams(location.hash.slice(1));

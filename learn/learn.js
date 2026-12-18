@@ -1,3 +1,4 @@
+import {watchIdle} from '/account/idle.js';
 import {createClient} from '/vendor/supabase-js@2.89.0/client.js';
 import {supabaseUrl,supabaseKey} from '/account/config.js';
 const client=createClient(supabaseUrl,supabaseKey,{auth:{flowType:'pkce'}});
@@ -183,6 +184,7 @@ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.return
 async function start(){
  const {data:identity,error}=await client.auth.getUser();user=identity.user;
  if(error||!user){status.textContent='';put('<div class="box"><h2>Sign in to start learning</h2><p>Use your Integration Desk account to enroll, save progress and earn badges.</p><a href="/">Go to workspace sign-in →</a></div>');return}
+  watchIdle(client,user.id);
  client.auth.onAuthStateChange((event,s)=>{if(event==='SIGNED_OUT'||s?.user&&s.user.id!==user.id){dirty=false;location.reload()}});
  await load();catalog('Explore')
 }

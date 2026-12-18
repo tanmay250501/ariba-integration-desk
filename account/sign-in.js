@@ -1,3 +1,4 @@
+import {checkNewPassword,passwordGuide} from './password-check.js';
 // Supabase owns credentials and session tokens. Render this gate before loading tracker scripts.
 export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
   const gate = document.createElement('section');
@@ -8,7 +9,7 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
       <div class="access-identity"><img src="/desk-blue.png" width="40" height="40" alt=""><span id="account-title">Ariba Integration Desk</span></div>
       <div class="access-intro">
         <p class="access-kicker">SAP Ariba workspace</p>
-        <p class="access-display">From investigation<br>to go-live.</p>
+        <p class="access-display">From investigation <br>to go-live.</p>
         <p>Track integration issues, transport requests, and production readiness in one workspace.</p>
       </div>
     </div>
@@ -43,6 +44,7 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
   const reveal = gate.querySelector('.access-reveal');
   const submit = gate.querySelector('.access-submit');
   const hint = gate.querySelector('#access-password-hint');
+  const updateGuide=passwordGuide(password,hint);
   function showPassword(visible) {
     password.type = visible ? 'text' : 'password';
     reveal.textContent = visible ? 'Hide' : 'Show';
@@ -59,7 +61,7 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
     gate.querySelector('#access-heading').textContent = creating ? 'Create your account' : 'Welcome back';
     gate.querySelector('.access-description').textContent = creating ? 'Use your email address to get started.' : 'Sign in to access your saved projects.';
     password.autocomplete = creating ? 'new-password' : 'current-password';
-    password.value = '';
+    password.value = '';updateGuide();
     hint.hidden = !creating;
     if (creating) password.setAttribute('aria-describedby', hint.id);
     else password.removeAttribute('aria-describedby');
@@ -89,6 +91,7 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
         return;
       }
       const { data, error } = await withButtonWait(event.submitter,async()=>{
+        if(creating) await checkNewPassword(credentials.password,status);
         const result=creating
           ? await client.auth.signUp({...credentials,options:{emailRedirectTo:location.origin+'/'}})
           : await client.auth.signInWithPassword(credentials);
@@ -96,7 +99,7 @@ export function showAccountGate(client, { onAuthenticated, onLocalBackup }) {
         return result;
       });
       if (error) throw error;
-      password.value = '';
+      password.value = '';updateGuide();
       showPassword(false);
       if (!data.session) status.textContent = 'Check your email to confirm your account, then sign in.';
     } catch (error) {

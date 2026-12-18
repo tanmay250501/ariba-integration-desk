@@ -253,3 +253,15 @@ html.night #main .textbtn{color:#bda6ff!important}
 .shell header #assistant-toggle{position:static;width:36px;height:36px;flex:none;background:#6942d7;box-shadow:none;border-radius:50%;padding:6px}
 .shell header #assistant-toggle svg{width:20px;height:20px}
 @media(max-width:420px){.shell .main header{gap:5px;padding-inline:9px}.shell header #assistant-toggle{width:30px;height:30px;padding:4px}}
+.shell .desk-profile{display:grid;place-items:center;flex:none;height:36px;width:36px;border-radius:50%;border:1px solid var(--border);background:var(--sheet);color:var(--ink);padding:0}
+.shell .desk-profile:hover{background:var(--lavender)}
+dialog#desk-profile{margin:auto;width:min(360px,94vw);height:auto;padding:22px;background:var(--sheet);color:var(--ink);border:1px solid var(--border);border-radius:18px}
+#desk-profile::backdrop{background:#07091db3;backdrop-filter:blur(4px)}
+#desk-profile :is(div,label){display:flex;justify-content:space-between;align-items:center;gap:12px}
+#desk-profile strong{font-size:18px}
+#desk-profile p{margin:6px 0 20px;overflow-wrap:anywhere}
+#desk-profile :is(button,select){background:var(--sheet);color:var(--ink);border:1px solid var(--border);border-radius:10px;padding:9px 12px;width:auto}
+#desk-profile>button{margin-top:12px;width:100%;min-height:42px}
+#desk-profile button:hover{background:var(--lavender)}
+@media(max-width:480px){.shell .desk-profile{width:31px;height:31px}.shell header>div{flex:1;overflow:hidden}.shell header #header-new{flex-shrink:0}}
+@media(prefers-reduced-motion:reduce){.shell *,.access-layout *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

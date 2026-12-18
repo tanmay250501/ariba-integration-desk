@@ -1,5 +1,5 @@
 import { reviewDraft, checkHeader } from '/guard.js';
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm';
+import { createClient } from '/vendor/supabase-js@2.89.0.js';
 import { supabaseUrl, supabaseKey } from '/account/config.js';
 import { trackPresence } from '/account/presence.js';
 

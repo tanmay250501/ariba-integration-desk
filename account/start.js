@@ -56,7 +56,7 @@ async function start() {
     await loadTracker(localStorage,null);
     return;
   }
-  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm');
+  const { createClient } = await import('/vendor/supabase-js@2.89.0.js');
   if(new URLSearchParams(location.hash.slice(1)).get('type')==='recovery') {
     const recovery=createClient(supabaseUrl,supabaseKey,{auth:{flowType:'implicit',persistSession:false,autoRefreshToken:false}});
     showRecovery(gateHost,recovery);

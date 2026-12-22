@@ -89,10 +89,17 @@ function card(post) {
  article.append(heading,node('p',post.body,'body card-body'),footer);
  return article;
 }
+let feedRequest=0;
 async function showFeed(append=false) {
+ const request=++feedRequest;
  const revision=routeRevision;
- const data=await read('feed',{...filters,offset:append?feedOffset:0});
- if(revision!==routeRevision) return;
+ const skeleton=node('div',undefined,'sk sk-stack');
+ skeleton.role='status';skeleton.setAttribute('aria-label','Loading discussions');
+ skeleton.innerHTML='<div class="sk-tile sk-post"><div class="sk-lineup"><i class="face"></i><i class="short"></i></div><i class="name"></i><i class="mid"></i></div>'.repeat(2);
+ if(append)posts.append(skeleton);else posts.replaceChildren(skeleton);
+ let data;
+ try{data=await read('feed',{...filters,offset:append?feedOffset:0})}finally{skeleton.remove()}
+ if(revision!==routeRevision||request!==feedRequest) return;
  if(!append) {
   posts.replaceChildren();
   feedOffset=0;
@@ -231,6 +238,7 @@ async function showThread(id) {
  };
  if(post.screenshot) {
   const image=node('img');
+  image.loading='lazy';image.decoding='async';
   image.src=post.screenshot;
   image.alt='Screenshot shared by the post author';
   article.append(image);
@@ -320,8 +328,11 @@ async function navigate() {
    q('#reports-list').replaceChildren();
    await showReports();
   } else if(!thread.hidden) {
-   thread.replaceChildren(node('p','Loading conversation…'));
-   await showThread(id);
+   const pending=node('div',undefined,'sk sk-stack');
+   pending.role='status';pending.setAttribute('aria-label','Loading discussion');
+   pending.innerHTML='<div class="sk-post sk-tile"><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><i class="name"></i><div class="sk-lines"><i class=""></i><i class="mid"></i></div><i class="tag"></i></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div>';
+   thread.replaceChildren(pending);
+   try{await showThread(id)}finally{pending.remove()}
   } else await showFeed();
   return true;
  } catch(error) { notice.textContent=error.message||'Community could not load.'; return false; }
@@ -447,4 +458,4 @@ async function start() {
   }
  });
 }
-start().catch(error=>{notice.textContent=error.message||'Community is unavailable.';});
+start().catch(error=>{notice.textContent=error.message||'Community is unavailable.';}).finally(()=>document.querySelector('[data-boot]')?.remove());

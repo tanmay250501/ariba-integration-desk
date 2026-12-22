@@ -1,0 +1,64 @@
+/* Shared loading shapes. Let each page own its final grid and breakpoints. */
+.sk,.sk-area{--base:#e4e8f2;--glow:#ffffff90;pointer-events:none;min-width:0}
+.sk i,.sk-area .sk-line{display:block;position:relative;overflow:hidden;height:12px;background:var(--base);border-radius:6px;width:100%;max-width:100%;flex:none}
+.sk i:after,.sk-area .sk-line:after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 22%,var(--glow) 50%,transparent 78%);transform:translateX(-105%);animation:sk-sweep 1.8s ease-in-out infinite}
+@keyframes sk-sweep{to{transform:translateX(105%)}}
+@media(prefers-reduced-motion:reduce){.sk i:after,.sk-area .sk-line:after{animation:none}}
+.sk i.short{width:34%}.sk i.mid{width:66%}.sk i.name{height:21px;width:82%}.sk i.tag{width:32%;height:27px;border-radius:22px}.sk i.cta{height:46px;border-radius:9px}.sk i.face{height:38px;width:38px;border-radius:50%}
+.sk-lineup{display:flex;align-items:center;gap:14px;min-width:0}
+.sk-lines{display:grid;gap:12px;flex:1;min-width:0}
+.sk-tile{background:var(--tile,white);border:1px solid var(--edge,#e1e6ef);border-radius:14px;min-width:0;padding:20px}
+.sk-stack{display:grid;gap:16px;min-width:0}
+.sk-post{display:grid;gap:20px}
+.sk-row{display:flex;align-items:center;gap:15px;padding:16px 0}
+.sk-row+.sk-row{border-top:1px solid var(--edge,#edf0f5)}
+.sk-row .sk-lines{gap:9px}
+.sk-room{padding:22px;min-width:0}
+.sk-room+.sk-room{border-left:1px solid #e6e9f0}
+.sk-bubbles{display:grid;gap:24px;align-content:start;padding:20px 0}
+.sk-bubbles i{height:56px;width:57%;border-radius:15px 15px 15px 3px}
+.sk-bubbles i:nth-child(even){justify-self:end;background:#e4e4fb;border-radius:15px 15px 3px 15px;width:39%}
+.sk-bubbles i:nth-child(3){width:72%;height:78px}
+.sk-verify{max-width:480px;margin:24px auto}
+.sk-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.sk-metrics i.mid{height:26px;width:40%}
+.sk-metrics i.graph{height:48px;clip-path:polygon(0 50%,10% 25%,26% 58%,42% 35%,58% 72%,75% 10%,90% 45%,100% 25%,100% 100%,0 100%)}
+.sk-metrics>div:nth-child(2) i.graph{transform:scaleX(-1)}
+.sk-metrics>div:nth-child(3) i.graph{height:39px;align-self:end}
+.sk-chart{display:flex;align-items:end;gap:3%;height:195px;padding:12px 0;border-bottom:1px solid var(--edge,#e1e6ef)}
+.sk-chart i{flex:1;height:55%}.sk-chart i:nth-child(2n){height:72%}.sk-chart i:nth-child(3n){height:40%}.sk-chart i:nth-child(5n){height:95%}
+#account-gate:has(.sk-desk){background:#0e1020;padding:0;margin:0;max-width:none;width:100%;min-height:100vh}
+.sk-desk{--base:#2b3149;--glow:#585f803d;--tile:#191e30;--edge:#2a3046;display:grid;grid-template-columns:68px minmax(0,1fr);min-height:100vh}
+.sk-desk .sk-rail{display:grid;justify-items:center;align-content:start;gap:28px;background:var(--tile);padding:20px 0}
+.sk-rail i{height:22px;width:22px}
+.sk-desk .sk-content{display:grid;align-content:start;gap:18px;padding:20px 3vw;width:100%;max-width:1520px;margin:auto;margin-top:0}
+.sk-header{padding-bottom:18px;border-bottom:1px solid var(--edge);justify-content:space-between}
+.sk-header i.mid{width:20%;height:30px}
+.sk-split{display:grid;grid-template-columns:1.55fr 1fr;gap:16px}
+.sk-split .sk-tile{min-height:144px}
+.sk-split .sk-tile:first-child{align-content:start}
+.sk-split i.ring{height:82px;width:82px;border-radius:50%;mask:radial-gradient(transparent 59%,black 61%)}
+.sk-split .sk-chart{height:235px}
+.sk-access{display:none}
+.sk-visitor #account-gate:has(.sk-desk){display:grid;place-items:center;background:#101224}
+.sk-visitor .sk-desk .sk-content,.sk-visitor .sk-desk .sk-rail{display:none}
+.sk-visitor .sk-desk{display:block;min-height:0;width:min(1040px,92vw)}
+.sk-visitor .sk-desk .sk-access{display:grid;grid-template-columns:1fr .92fr;overflow:hidden;border-radius:26px;background:#181d30}
+.sk-access>div{padding:clamp(24px,4vw,54px);align-content:center;gap:24px}
+.sk-access>div:first-child{background:linear-gradient(140deg,#34275e,#181e38);min-height:590px;align-content:space-between}
+.sk-access>div:first-child i{background:#ffffff28}
+.sk-access i.name{height:34px}
+.sk-fallback{position:fixed;z-index:9999;bottom:24px;left:50%;transform:translateX(-50%);background:#20243b;color:white;padding:12px 20px;border-radius:14px;width:max-content;max-width:90%;font:14px system-ui}
+.sk-fallback button{margin-left:12px;border:none;background:white;color:#362d67;padding:7px 13px;border-radius:8px;cursor:pointer}
+@media(max-width:1040px){.sk-split{grid-template-columns:1fr}.sk-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+@media(max-width:760px){.sk-room+.sk-room,.sk-rail,.sk-desk .sk-rail,.sk-community-side{display:none}.sk-desk{display:block}.sk-desk .sk-content{padding:15px;gap:14px}.sk-visitor .sk-desk .sk-access{grid-template-columns:1fr}.sk-access>div:first-child{min-height:130px}.sk-metrics .sk-tile{padding:12px}.sk-metrics i.graph{height:34px}.sk-row{padding:11px 0}}
+
+.sk-light:not(.sk-visitor) #account-gate:has(.sk-desk){background:#f5f7fa}
+.sk-light:not(.sk-visitor) .sk-desk{--base:#e4e8f2;--glow:#ffffff90;--tile:#fff;--edge:#dde3ef}
+
+.sk-area-plot{position:relative;background:repeating-linear-gradient(0deg,var(--edge) 0 1px,transparent 1px 25%)}
+.sk-area-plot i,.sk-area-plot i:nth-child(2){position:absolute;inset:0;width:100%;height:100%;clip-path:polygon(0 55%,12% 42%,25% 56%,38% 63%,50% 42%,65% 48%,83% 12%,100% 25%,100% 100%,0 100%)}
+.sk-area-plot i:nth-child(2){opacity:.45;transform:scaleX(-1)}
+.sk-rings{display:flex;justify-content:space-around}
+.sk-rings i.ring{width:48px;height:48px}
+.sk-visitor #account-gate>[data-boot]{max-width:100%}

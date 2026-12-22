@@ -7,7 +7,7 @@
   <title>Owner console | Ariba Integration Desk</title><link rel="icon" href="/desk-blue.png" type="image/png" sizes="64x64">
   <link rel="stylesheet" href="/admin/admin.css">
   <script type="module" src="/admin/admin.js"></script>
-<link rel="stylesheet" href="/desk.css"></head>
+<link rel="stylesheet" href="/desk.css"><link rel="stylesheet" href="/skeleton.css"><link rel="modulepreload" href="/vendor/supabase-js@2.89.0/client.js"></head>
 <body>
   <header class="top">
     <a href="/" class="brand"><img src="/desk-blue.png" alt="" width="32" height="32"> Integration Desk</a>
@@ -15,7 +15,7 @@
   </header>
   <main id="admin">
     <div class="page-title"><h1>Owner console</h1><p>Monitor activity, manage accounts, and update workspace settings.</p></div>
-    <p id="status" role="status">Checking your session…</p>
+    <p id="status" role="status"></p><div data-boot role="status" aria-label="Checking owner access"><div aria-hidden="true" inert class="sk sk-tile sk-verify sk-stack"><i class="name"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div><i class="cta"></i><i class="mid"></i></div></div>
     <section id="verify" class="panel" hidden>
       <h2>Verify with your authenticator</h2>
       <button id="enroll" type="button" hidden>Set up authenticator</button>
@@ -91,5 +91,5 @@
       <div class="actions"><button type="button" id="cancel">Cancel</button><button type="submit" id="confirm-button"></button></div>
     </form>
   </dialog>
-</body>
+<script async src="/loading.js"></script></body>
 </html>

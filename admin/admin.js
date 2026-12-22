@@ -352,8 +352,15 @@ q('#mfa').onsubmit=event=>{
     q('#setup-key').textContent='';
     q('#setup').hidden=true;
     current=true;
-    await loadOverview();
-    const copy=await readCopy(client);
+    const pending=document.createElement('div');
+    pending.className='sk sk-stack';pending.role='status';pending.setAttribute('aria-label','Loading account activity');
+    pending.innerHTML='<div class="sk-metrics"><div class="sk-tile sk-lines"><i class="mid"></i><i class="short"></i><i class="graph"></i></div><div class="sk-tile sk-lines"><i class="mid"></i><i class="short"></i><i class="graph"></i></div><div class="sk-tile sk-lines"><i class="mid"></i><i class="short"></i><i class="graph"></i></div><div class="sk-tile sk-lines"><i class="mid"></i><i class="short"></i><i class="graph"></i></div></div><div class="sk-tile sk-stack"><i class="short"></i><div class="sk-chart"><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div></div><div class="sk-tile"><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div></div>';
+    verify.after(pending);verify.hidden=true;
+    let copy;
+    try{[,copy]=await Promise.all([loadOverview(),readCopy(client)])}
+    catch(error){verify.hidden=false;throw error}
+    finally{pending.remove()}
+    if(!current)return;
     for(const [key,value] of Object.entries(copy)) if(q('#copy').elements.namedItem(key)) q('#copy').elements.namedItem(key).value=value;
     verify.hidden=true;
     dashboard.hidden=false;
@@ -378,4 +385,4 @@ async function start() {
   status.textContent=factorId?'Use a fresh code from your authenticator.':'Set up an authenticator to protect owner access.';
   client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')location.replace('/');});
 }
-start().catch(error=>{status.textContent=error.message;});
+start().catch(error=>{status.textContent=error.message;}).finally(()=>document.querySelector('[data-boot]')?.remove());

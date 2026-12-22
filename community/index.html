@@ -23,7 +23,7 @@
 <meta name="twitter:description" content="Ask SAP Ariba questions, share fixes and find answers from other integration professionals.">
 <meta name="twitter:image" content="https://ariba-integration-desk.vercel.app/share/community.png">
 <meta name="description" content="Ask SAP Ariba questions, share fixes and find answers from other integration professionals.">
-</head>
+<link rel="stylesheet" href="/skeleton.css"><link rel="modulepreload" href="/vendor/supabase-js@2.89.0/client.js"></head>
 <body>
 <header class="top">
   <a href="/" class="brand"><img src="/desk-blue.png" alt="" width="32" height="32"> Integration Desk</a>
@@ -39,7 +39,7 @@
 </div>
 <p>Ask questions and share fixes with the SAP Ariba community.</p>
 </section>
-<p id="notice" role="status">Checking your session…</p>
+<p id="notice" role="status"></p><div data-boot role="status" aria-label="Loading discussions"><div aria-hidden="true" inert class="sk layout"><div class="sk-stack"><div class="sk-header sk-lineup"><i class="short"></i><i class="mid"></i></div><i class="mid"></i><div class="sk-post sk-tile"><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><i class="name"></i><div class="sk-lines"><i class=""></i><i class="mid"></i></div><i class="tag"></i></div><div class="sk-post sk-tile"><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><i class="name"></i><div class="sk-lines"><i class=""></i><i class="mid"></i></div><i class="tag"></i></div><div class="sk-post sk-tile"><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><i class="name"></i><div class="sk-lines"><i class=""></i><i class="mid"></i></div><i class="tag"></i></div></div><div class="sk-stack sk-community-side"><div class="sk-tile"><div class="sk-lines"><i class="mid"></i><i class="short"></i></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div></div><div class="sk-tile"><div class="sk-lines"><i class="mid"></i><i class="short"></i></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div></div></div></div></div>
 <div id="signed-out" class="panel" hidden><h2>Join the conversation</h2><p>Sign in to read and post in the Community Feed.</p><a class="button" href="/">Go to workspace sign-in</a></div>
 <div id="member" hidden>
 <div id="feed-layout" class="layout">
@@ -106,5 +106,5 @@
   </form>
 </dialog>
 <dialog id="report-dialog"><form id="report-form"><h2>Report content</h2><label>Reason<select name="reason"><option>Sensitive information</option><option>Spam</option><option>Harassment</option><option>Other</option></select></label><div class="form-row"><button type="button" id="report-cancel">Cancel</button><button class="accent" type="submit">Submit report</button></div><p id="report-status" role="status"></p></form></dialog>
-</body>
+<script async src="/loading.js"></script></body>
 </html>

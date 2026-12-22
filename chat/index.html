@@ -23,7 +23,7 @@
 <meta name="twitter:description" content="Discuss integration issues, share files and coordinate go-live tasks with your group.">
 <meta name="twitter:image" content="https://ariba-integration-desk.vercel.app/share/chat.png">
 <meta name="description" content="Discuss integration issues, share files and coordinate go-live tasks with your group.">
-</head>
+<link rel="stylesheet" href="/skeleton.css"><link rel="modulepreload" href="/vendor/supabase-js@2.89.0/client.js"></head>
 <body>
 <header class="site-bar">
 <a class="brand" href="/"><img src="/desk-blue.png" alt="" width="32" height="32"> Integration Desk</a>
@@ -31,7 +31,7 @@
 </header>
 <main>
 <h1>Group Chat</h1>
-<p id="status" role="status">Checking your session…</p>
+<p id="status" role="status"></p><div data-boot role="status" aria-label="Loading group chat"><div aria-hidden="true" inert class="sk chat-shell"><div class="sk-room"><div class="sk-header sk-lineup"><i class="short"></i><i class="mid"></i></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div></div><div class="sk-room"><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-bubbles"><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div><i class="cta"></i></div></div></div>
 <section id="signed-out" class="welcome" hidden><h2>Sign in to use Group Chat</h2><p>Your groups and files are shared with members you invite.</p><a href="/">Go to workspace sign-in</a></section>
 <div id="chat" class="chat-shell" hidden>
 <aside id="rooms" aria-label="Your groups">
@@ -125,5 +125,5 @@
 <img id="preview-image" alt="">
 <div class="dialog-actions"><button type="button" data-close="image-preview">Close preview</button></div>
 </dialog>
-</body>
+<script async src="/loading.js"></script></body>
 </html>

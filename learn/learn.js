@@ -9,25 +9,38 @@ let data,user,dirty=false,busy=false,section='Explore';
 const enrolled=c=>c.passed!=null;
 const current=id=>data.courses.find(c=>c.id===id);
 async function rpc(op,x={}){
- const {data,error}=await client.rpc('desk_learning',{op,x});
+ const request=client.rpc('desk_learning',{op,x});
+ if(['catalog','outline','edit'].includes(op)&&typeof AbortSignal.timeout==='function')request.abortSignal?.(AbortSignal.timeout(30000));
+ const {data,error}=await request;
  if(error)throw error;
  return data
 }
-function error(e){status.textContent=e.message||'Please try again.';status.scrollIntoView({block:'center'})}
+function finishLoading(){
+ if(q('#course-loading')){view.replaceChildren();nav.replaceChildren()}
+ nav.removeAttribute('aria-busy');nav.inert=false;
+}
+function error(e){
+ const initial=!!q('#course-loading');
+ if(initial){finishLoading();button('Retry',()=>location.reload())}
+ status.textContent=initial?'Your courses could not be loaded. Check your connection and retry.':e.message||'Please try again.';
+ status.scrollIntoView({block:'center'})
+}
 function button(label,handler,host=view,primary=false){
  const b=document.createElement('button');b.type='button';b.textContent=label;if(primary)b.className='primary';
  b.onclick=async()=>{if(busy)return;busy=b.disabled=true;status.textContent='';try{await handler()}catch(e){error(e)}finally{busy=b.disabled=false}};
  host.append(b);return b
 }
 function put(html,parent=view){parent.insertAdjacentHTML('beforeend',html);return parent.lastElementChild}
+let pendingCards;
 function clear(){
+ pendingCards?.disconnect();
  paper.hidden=true;paper.replaceChildren();view.replaceChildren();status.textContent='';
  for(const b of nav.children)b.setAttribute('aria-current',String(b.textContent===section));
  window.scrollTo(0,0)
 }
 function back(){button('← '+section,()=>catalog(section))}
-async function load(){
- data=await rpc('catalog');nav.replaceChildren();
+async function load(catalogData){
+ data=catalogData??await rpc('catalog');finishLoading();nav.replaceChildren();
  for(const label of ['Explore','My learning','Awards',...(data.owner?['Teach']:[])])button(label,()=>{if(!dirty||confirm('Discard unsaved course edits?')){dirty=false;catalog(label)}},nav)
 }
 function card(c,parent){
@@ -66,18 +79,41 @@ function catalog(label){
  const grid=put('<div class="grid"></div>');
  const draw=()=>{
   const [input,topic,level]=filters.children;
+  pendingCards?.disconnect();
   grid.replaceChildren();
+  const matches=[];
   for(const c of courses){
    if(topic.selectedIndex&&topic.value!==c.topic||level.selectedIndex&&level.value!==c.level)continue;
    if(!input.value.trim().toLowerCase().split(/\s+/).every(w=>[c.title,c.summary,c.topic].join(' ').toLowerCase().includes(w)))continue;
-   card(c,grid)
+   matches.push(c)
+  }
+  const more=button('Show more courses',nextBatch,grid);
+  let offset=0;
+  function nextBatch(){
+   const fragment=document.createElement('div');
+   const end=Math.min(matches.length,offset+6);
+   while(offset<end)card(matches[offset++],fragment);
+   more.before(...fragment.children);
+   if(offset>=matches.length){pendingCards?.disconnect();more.remove()}
+  }
+  nextBatch();
+  if(more.isConnected&&'IntersectionObserver' in window){
+   pendingCards=new IntersectionObserver(entries=>{
+    if(more.isConnected&&entries.some(entry=>entry.isIntersecting))nextBatch()
+   },{rootMargin:'250px'});
+   pendingCards.observe(more)
   }
   if(!grid.children.length)put('<div class="box">'+(!courses.length&&label==='Awards'?'Complete all lessons in a journey to earn your first badge.':!courses.length&&label==='My learning'?'Explore a course and enroll to start.':'No matching courses. Try another search.')+'</div>',grid)
  };
  filters.oninput=draw;draw()
 }
 async function journey(c){
- const lessons=await rpc('outline',{id:c.id});clear();back();
+ clear();back();
+ const loading=put('<div role="status" aria-label="Loading course outline"><div class="sk" aria-hidden="true"><div class="box"><small>'+esc(c.topic)+' / '+esc(c.level)+'</small><h2>'+esc(c.title)+'</h2><p>'+esc(c.summary)+'</p><i class="mid"></i></div><div class="box"><h3>Course outline</h3><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div><div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div></div></div></div>');
+ let lessons;
+ try{lessons=await rpc('outline',{id:c.id})}
+ catch(e){loading.remove();button('Retry course outline',()=>journey(c));throw e}
+ loading.remove();
  const intro=put('<div class="box"><small>'+esc(c.topic)+' / '+esc(c.level)+'</small><h2>'+esc(c.title)+'</h2><p>'+esc(c.summary)+'</p><div class="meta">'+c.minutes+' min · '+c.count+' lessons · One knowledge check per lesson</div></div>');
  if(!enrolled(c)){
   const name=put('<label>Full name for your certificate<input maxlength="80" autocomplete="name" placeholder="Your full name"></label>',intro).lastElementChild;
@@ -140,52 +176,22 @@ function certificate(c){
  put(mark);paper.innerHTML=mark;paper.hidden=false
 }
 async function editor(c,copy=false){
- const lessons=c?await rpc('edit',{id:c.id}):[];
- clear();
- const box=put('<section class="box"><h2>'+(copy?'Revised course':c?'Edit draft':'Create a course')+'</h2><p>Each course is an ordered learning journey. Use fictional examples and remove client data, credentials and confidential links before publishing.</p></section>');
- const field=(host,label,value='',size=120,rows=0)=>{
-  const l=document.createElement('label');l.textContent=label;const f=document.createElement(rows?'textarea':'input');f.value=value;f.maxLength=size;f.required=true;
-  if(rows)f.rows=rows;l.append(f);host.append(l);return f
- };
- const title=field(box,'Course title',c?.title),topic=field(box,'Topic',c?.topic,60);
- const level=put('<label>Level<select>'+options(['Beginner','Intermediate','Advanced'],c?.level)+'</select></label>',box).lastElementChild;
- const summary=field(box,'Course overview',c?.summary,500,3);
- const list=put('<div></div>',box);
- function number(){Array.from(list.children).forEach((el,i)=>el.querySelector('legend').textContent='Lesson '+(i+1))}
- function add(l={}){
-  if(list.children.length>=40)throw Error('Limit each course to 40 lessons.');
-  const f=put('<fieldset><legend></legend></fieldset>',list);
-  const title=field(f,'Lesson title',l.title,140),minutes=field(f,'Minutes',l.minutes??5);
-  minutes.type='number';minutes.min=1;minutes.max=600;
-  const body=field(f,'Lesson text',l.body,30000,9),link=field(f,'Resource or video URL (optional HTTPS)',l.link,2000);
-  link.type='url';link.pattern='https://.+';link.required=false;
-  const question=field(f,'Knowledge check question',l.question,500,2);
-  const choices=['A','B','C'].map((k,i)=>field(f,'Choice '+k,l.choices?.[i],300));
-  const answer=put('<label>Correct choice<select>'+options(['A','B','C'])+'</select></label>',f).lastElementChild;answer.selectedIndex=l.answer??0;
-  f.collect=()=>({title:title.value.trim(),body:body.value.trim(),minutes:Number(minutes.value),link:link.value.trim(),question:question.value.trim(),choices:choices.map(x=>x.value.trim()),answer:answer.selectedIndex});
-  const tools=put('<div class="tools"></div>',f);
-  button('↑ Move up',()=>{if(f.previousElementSibling){list.insertBefore(f,f.previousElementSibling);dirty=true;number()}},tools);
-  button('↓ Move down',()=>{if(f.nextElementSibling){list.insertBefore(f.nextElementSibling,f);dirty=true;number()}},tools);
-  button('Remove',()=>{if(list.children.length>1&&confirm('Remove this lesson from the draft?')){f.remove();dirty=true;number()}},tools);
-  number()
- }
- if(lessons.length)lessons.forEach(add);else add();
- box.oninput=()=>dirty=true;
- const tools=put('<div class="tools"></div>',box);
- button('+ Add lesson',()=>{add();dirty=true;list.lastChild.querySelector('input').focus()},tools);
- button('Save draft',async()=>{
-  for(const field of box.querySelectorAll('input,textarea'))if(!field.reportValidity())return;
-  const x={...(c&&!copy?cRef(c):{}),title:title.value,summary:summary.value,topic:topic.value,level:level.value,lessons:Array.from(list.children,f=>f.collect())};
-  await rpc('save',x);dirty=false;await load();catalog('Teach');status.textContent='Draft saved. Publish when you are ready to share with all signed-in learners.'
- },tools,true);
- button('Cancel',()=>{if(!dirty||confirm('Discard unsaved changes?')){dirty=false;catalog('Teach')}},tools)
+ const {renderEditor}=await import('./editor.js');
+ return renderEditor(c,copy,{rpc,clear,put,options,button,cRef,load,catalog,status,
+  state:{get dirty(){return dirty},set dirty(value){dirty=value}}});
 }
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 async function start(){
+ const {data:session}=await client.auth.getSession();
+ // Start the authenticated catalogue request while identity is verified.
+ // No private data is rendered until both have completed.
+ const result=session.session?rpc('catalog').then(value=>({value}),error=>({error})):null;
  const {data:identity,error}=await client.auth.getUser();user=identity.user;
- if(error||!user){status.textContent='';put('<div class="box"><h2>Sign in to start learning</h2><p>Use your Integration Desk account to enroll, save progress and earn badges.</p><a href="/">Go to workspace sign-in →</a></div>');return}
+ if(error||!user){finishLoading();status.textContent='';put('<div class="box"><h2>Sign in to start learning</h2><p>Use your Integration Desk account to enroll, save progress and earn badges.</p><a href="/">Go to workspace sign-in →</a></div>');return}
   watchIdle(client,user.id);
  client.auth.onAuthStateChange((event,s)=>{if(event==='SIGNED_OUT'||s?.user&&s.user.id!==user.id){dirty=false;location.reload()}});
- await load();catalog('Explore')
+ const initial=await result;
+ if(initial?.error)throw initial.error;
+ await load(initial?.value);catalog('Explore')
 }
 start().catch(error)

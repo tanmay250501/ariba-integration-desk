@@ -23,16 +23,26 @@ function loadScript(src) {
   });
 }
 
+const trackerSources=['data','projects','evidence','transports','project-tools','app','assistant','backup'];
+function prepareWorkspace(){
+ document.documentElement.classList.remove('sk-visitor');
+ for(const source of trackerSources){
+  const link=document.createElement('link');
+  link.rel='preload';link.as='script';link.href='/'+source+'.js';document.head.append(link);
+ }
+}
 async function loadTracker(storage,evidence) {
   if (ready) return;
   window.workspaceStorage=storage;
   window.cloudEvidence=evidence;
   // Ordered classic scripts execute in insertion order while their downloads overlap.
-  const sources=['data','projects','evidence','transports','project-tools','app','assistant','backup'];
+  const sources=trackerSources;
   await Promise.all(sources.map(source=>loadScript(source+'.js')));
   ready=true;
   loadScript('hub.js').catch(()=>console.warn('Project tools unavailable'));
   gateHost.hidden=true;
+  gateHost.replaceChildren();
+  if(!localMode)try{localStorage.setItem('desk-has-session','1')}catch{}
   shell.hidden=false;
   document.querySelector('#assistant-toggle').hidden=false;
 }
@@ -48,6 +58,7 @@ function showFailure(message) {
 }
 
 async function start() {
+  const pending=gateHost.querySelector('[data-boot]');
   const identity=document.querySelector('#account-identity');
   const exit=document.querySelector('#account-exit');
   if (localMode) {
@@ -80,6 +91,7 @@ async function start() {
   }).catch(()=>{});
   async function openAccount(session) {
     const startup=performance.now();
+    prepareWorkspace();
     const [{data,error},access]=await Promise.all([
       client.auth.getUser(),
       client.rpc('ariba_workspace_seen')
@@ -106,6 +118,7 @@ async function start() {
     }).catch(()=>{});
   watchIdle(client,user.id);
     window.deskSession={client,id:user.id};
+    if(!pending.isConnected)gateHost.replaceChildren(pending);
     const storage=await accountStorage(client,user.id);
     identity.textContent=user.email||'Signed in';
     exit.textContent='Sign out';
@@ -141,6 +154,7 @@ async function start() {
     evidence.flushCleanup().catch(()=>window.dispatchEvent(new Event('cleanup-pending')));
     client.auth.onAuthStateChange((event,nextSession)=>{
       if(event==='SIGNED_OUT'||(nextSession?.user.id&&nextSession.user.id!==user.id)) {
+        try{localStorage.removeItem('desk-has-session')}catch{}
         stopPresence();
         location.replace(location.pathname);
       }
@@ -151,10 +165,11 @@ async function start() {
     await openAccount(data.session);
     return;
   }
+  try{localStorage.removeItem('desk-has-session')}catch{}
   gateHost.replaceChildren(showAccountGate(client,{
-    onAuthenticated:session=>{
+    onAuthenticated:async session=>{
       try{localStorage.setItem('desk:last-active:'+session.user.id,String(Date.now()))}catch{}
-      return openAccount(session);
+      try{await openAccount(session)}catch(e){if(pending.isConnected)showFailure('Could not load your projects. Reload to retry.');throw e}
     },
     onLocalBackup:()=>{location.href='?workspace=browser';}
   }));

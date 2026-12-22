@@ -80,13 +80,18 @@ async function loadShared(append=false) {
  const revision=++sharedRevision, selected=room.id;
  if(!append) {
   sharedList.replaceChildren();sharedMore.hidden=true;
-  sharedStatus.textContent='Loading shared files…';
+  sharedStatus.textContent='';
+  const placeholders=el('li',undefined,'sk');
+  placeholders.setAttribute('aria-label','Loading shared files');placeholders.role='status';
+  placeholders.innerHTML='<div class="sk-row"><i class="face"></i><div class="sk-lines"><i class="mid"></i><i class="short"></i></div></div>'.repeat(4);
+  sharedList.append(placeholders);
  }
  try {
   const rows=result(await client.rpc('ariba_chat_shared',{
    room:selected,before_id:append?sharedCursor:null,keyword:sharedSearch.value,kind:sharedKind
   }));
   if(revision!==sharedRevision||selected!==room?.id)return;
+  sharedList.querySelector('.sk')?.remove();
   const page=rows.slice(0,40);
   sharedCursor=page.at(-1)?.id;
   for(const file of page) {
@@ -118,6 +123,7 @@ async function loadShared(append=false) {
   sharedMore.hidden=rows.length<=40;
   sharedStatus.textContent=sharedList.childElementCount?'':'No shared files match this view.';
  } catch(error) {
+  if(revision===sharedRevision)sharedList.querySelector('.sk')?.remove();
   if(revision===sharedRevision&&selected===room?.id)sharedStatus.textContent=error.message||'Shared files could not load.';
  }
 }
@@ -510,7 +516,11 @@ async function openRoom(group) {
  q('#room-name').textContent=group.name;
  q('#conversation').hidden=false;q('#no-room').hidden=true;q('#chat').classList.add('open');
  for(const choice of q('#room-list').querySelectorAll('[data-group]'))choice.setAttribute('aria-current',String(choice.dataset.group===group.id));
- await refreshRoom(true);
+ const pending=document.createElement('div');
+ pending.className='sk';pending.role='status';pending.setAttribute('aria-label','Loading messages');
+ pending.innerHTML='<div class="sk-bubbles"><i class=""></i><i class=""></i><i class=""></i><i class=""></i></div>';
+ messages.append(pending);
+ try{await refreshRoom(true)}finally{pending.remove()}
 }
 function messageNode(message) {
  const wrapper=el('article',undefined,'bubble'+(message.mine?' mine':''));
@@ -779,7 +789,7 @@ async function start() {
  if(error||!data.user) {status.textContent='';q('#signed-out').hidden=false;return;}
   watchIdle(client,data.user.id);
  userId=data.user.id;
- await showGroups();q('#chat').hidden=false;status.textContent='';
+ await showGroups();document.querySelector('[data-boot]')?.remove();q('#chat').hidden=false;status.textContent='';
  const target=new URLSearchParams(location.hash.slice(1));
  if(target.has('group')) {
   const linkedGroup=groupsById.get(target.get('group'));
@@ -810,4 +820,4 @@ async function start() {
   }
  });
 }
-start().catch(error=>{status.textContent=error.message||'Group Chat could not load.';});
+start().catch(error=>{status.textContent=error.message||'Group Chat could not load.';}).finally(()=>document.querySelector('[data-boot]')?.remove());

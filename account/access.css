@@ -108,3 +108,45 @@
 .password-guide small{font-size:12px;line-height:1.45}
 @media(max-width:720px){.access-brand{gap:15px}.access-brand:before{left:35%;top:-70%}#account-gate .access-panel{padding:20px}.access-modes button{font-size:13px;padding:5px}}
 @media(max-width:720px){#account-gate .access-intro .access-display{font-size:clamp(21px,6.4vw,30px);text-wrap:balance;line-height:1.16}#account-gate .access-brand{gap:10px;padding:17px 20px}}
+
+/* Account forms */
+#account-gate [hidden]{display:none!important}
+#account-gate:has(.access-layout,.access-recovery){background:radial-gradient(ellipse at 20% 8%,#28234a,transparent 62%),#0c0e1c}
+#account-gate .access-brand{
+ background:linear-gradient(180deg,#09071999,transparent 31%,#0b091d22 40%,#0b091df5 68%,#100d24 100%),url('/hero-art.5f7b620259aa.webp') 64% top / auto 70% no-repeat,#0b091d;
+ min-height:625px;padding:clamp(26px,3.5vw,50px)
+}
+.access-brand:before{display:none}
+.access-identity{letter-spacing:-.025em;font-size:18px;text-shadow:0 1px 8px #0c082a}
+#account-gate .access-display{font-size:clamp(34px,3.65vw,52px);letter-spacing:-.05em}
+#account-gate .access-intro p:last-child{font-size:16px;line-height:1.55;color:#c5c3dd}
+#account-gate .access-kicker{color:#c5afff;letter-spacing:.16em;font-size:11px}
+#account-gate .access-panel h1{font-size:clamp(28px,2.45vw,36px);margin:24px 0 8px}
+.access-panel{font-size:15px;line-height:1.5}
+#account-gate .access-modes button[aria-pressed=true]{background:#413270;box-shadow:0 2px 8px #0003}
+#account-gate .access-form{gap:16px;grid-template-columns:minmax(0,1fr)}
+#account-gate .access-form label{font-size:14px}
+#account-gate .access-form input{border:1px solid #454965;padding:12px 14px;font-weight:400;min-height:50px}
+#account-gate .access-form input::placeholder{color:#949cb6}
+#account-gate .access-password input{padding-right:76px}
+#account-gate .access-form input:focus{border-color:#ac94ff;outline:none;box-shadow:0 0 0 3px #9676fc33}
+#account-gate .access-form input[aria-invalid=true]{border-color:#ff9eae}
+#account-gate .access-reveal{font-size:13px;bottom:3px}
+#account-gate .access-submit{background:linear-gradient(110deg,#7646ec,#5931cd);font-size:16px;min-height:50px;box-shadow:0 5px 16px #30109b40}
+#account-gate .access-submit:hover{filter:brightness(1.09)}
+#account-gate .access-link{display:block;width:fit-content;min-height:38px;font-size:14px;text-decoration:none;margin:8px auto 0;font-weight:600}
+#account-gate .access-link:hover{text-decoration:underline}
+#account-gate .forgot{justify-self:end;margin:-12px 0 -6px}
+#account-gate .access-status:not(:empty){padding:12px 14px;background:#272b47;border-radius:10px;color:#e6e5ff;font-size:14px}
+#account-gate .access-panel details{border-top:1px solid #343955;padding-top:14px;margin-top:14px;text-align:center;color:#b4bcd3;font-size:13px}
+.access-panel summary{cursor:pointer}
+#account-gate .access-backup{border:0;text-align:center}
+#account-gate .access-recovery{padding:clamp(22px,4vw,44px)}
+.access-recovery .access-form{margin-top:18px}
+@media(max-width:720px){
+ #account-gate .access-brand{min-height:0;padding:22px;background-size:cover,cover;background-position:center,center 40%}
+ #account-gate .access-intro{display:none}
+ #account-gate .access-identity{font-size:16px}
+ #account-gate .access-panel h1{margin-top:18px}
+ #account-gate .access-modes button{min-width:0;white-space:normal}
+}

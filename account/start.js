@@ -69,7 +69,10 @@ async function start() {
     return;
   }
   const { createClient } = await import('/vendor/supabase-js@2.89.0/client.js');
-  if(new URLSearchParams(location.hash.slice(1)).get('type')==='recovery') {
+  const fragment=new URLSearchParams(location.hash.slice(1));
+  const expired=(fragment.get('error_code')||new URLSearchParams(location.search).get('error_code'))==='otp_expired';
+  if(expired) history.replaceState(null,'','/');
+  if(!expired&&fragment.get('type')==='recovery') {
     const recovery=createClient(supabaseUrl,supabaseKey,{auth:{flowType:'implicit',persistSession:false,autoRefreshToken:false}});
     showRecovery(gateHost,recovery);
     return;
@@ -166,7 +169,17 @@ async function start() {
     return;
   }
   try{localStorage.removeItem('desk-has-session')}catch{}
+  // Match the existing email recovery callback without replacing the sign-in PKCE verifier.
+  let mailClient;
   gateHost.replaceChildren(showAccountGate(client,{
+    expired,
+    requestReset:email=>{
+      mailClient??=createClient(supabaseUrl,supabaseKey,{auth:{
+        storageKey:'desk-reset-request',flowType:'implicit',persistSession:false,
+        detectSessionInUrl:false,autoRefreshToken:false
+      }});
+      return mailClient.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'});
+    },
     onAuthenticated:async session=>{
       try{localStorage.setItem('desk:last-active:'+session.user.id,String(Date.now()))}catch{}
       try{await openAccount(session)}catch(e){if(pending.isConnected)showFailure('Could not load your projects. Reload to retry.');throw e}
